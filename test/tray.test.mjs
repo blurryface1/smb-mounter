@@ -163,3 +163,96 @@ test('refreshes native mount statuses before notifying the renderer', async () =
   assert.equal(refreshCalls, 1)
   assert.deepEqual(events, ['refresh-all-mounts'])
 })
+
+function createTrayMount(id, name, overrides = {}) {
+  return {
+    id,
+    name,
+    server: 'nas.local',
+    shareName: name,
+    username: 'admin',
+    mountPath: `/Volumes/${name}`,
+    autoMount: false,
+    autoRetry: false,
+    retryInterval: 30,
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides
+  }
+}
+
+test('builds a localized share menu that opens or mounts per live status', async () => {
+  const mock = createElectronMock()
+  const openedPaths = []
+  const mountedIds = []
+  const mounts = [
+    createTrayMount('photos', '照片'),
+    createTrayMount('backup', '备份'),
+    createTrayMount('video', '视频')
+  ]
+  const { setupTray } = loadTrayWithElectronMock(mock.electron)
+
+  setupTray({
+    show() {},
+    focus() {},
+    webContents: { send() {} }
+  }, {
+    getAllStatuses: () => [
+      { configId: 'photos', status: 'mounted', lastChecked: 1, retryCount: 0 },
+      { configId: 'backup', status: 'disconnected', lastChecked: 1, retryCount: 0 },
+      { configId: 'video', status: 'pending', lastChecked: 1, retryCount: 0 }
+    ],
+    refreshAllStatuses: async () => [],
+    onStatusesChanged: () => () => undefined
+  }, {
+    getMounts: () => mounts,
+    getLanguage: () => 'zh',
+    mountShare: async (configId) => {
+      mountedIds.push(configId)
+    },
+    openPathInFinder: async (mountPath) => {
+      openedPaths.push(mountPath)
+    }
+  })
+
+  const menu = mock.contextMenus[0]
+  const shareItems = menu.slice(0, 3)
+
+  assert.deepEqual(shareItems.map(item => item.label), [
+    '● 照片 — 打开 Finder',
+    '○ 备份 — 挂载',
+    '◐ 视频 — 挂载中'
+  ])
+  assert.deepEqual(shareItems.map(item => item.enabled), [true, true, false])
+  assert.equal(menu[3].type, 'separator')
+  assert.deepEqual(menu.slice(4).map(item => item.label), ['打开主窗口', '刷新所有共享', undefined, '退出'])
+
+  await shareItems[0].click()
+  await shareItems[1].click()
+
+  assert.deepEqual(openedPaths, ['/Volumes/照片'])
+  assert.deepEqual(mountedIds, ['backup'])
+})
+
+test('keeps the English share menu when no language is provided', () => {
+  const mock = createElectronMock()
+  const { setupTray } = loadTrayWithElectronMock(mock.electron)
+
+  setupTray({
+    show() {},
+    focus() {},
+    webContents: { send() {} }
+  }, {
+    getAllStatuses: () => [{ configId: 'photos', status: 'error', lastChecked: 1, retryCount: 1 }],
+    refreshAllStatuses: async () => [],
+    onStatusesChanged: () => () => undefined
+  }, {
+    getMounts: () => [createTrayMount('photos', 'Photos')]
+  })
+
+  const menu = mock.contextMenus[0]
+
+  assert.equal(menu[0].label, '✕ Photos — Mount')
+  assert.ok(menu.some(item => item.label === 'Open Settings'))
+  assert.ok(menu.some(item => item.label === 'Quit'))
+})

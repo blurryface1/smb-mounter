@@ -1,18 +1,34 @@
 // src/core/configStore.ts
 import { app } from 'electron'
-import { isAbsolute } from 'path'
-import { join } from 'path'
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
-import { StoredMountConfig, AppConfig, AppSettings, DEFAULT_SETTINGS } from '../types'
+import { isAbsolute, join } from 'path'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
+import {
+  AppConfig,
+  AppLanguage,
+  AppSettings,
+  DEFAULT_SETTINGS,
+  MAX_WINDOW_HEIGHT,
+  MAX_WINDOW_WIDTH,
+  MIN_WINDOW_HEIGHT,
+  MIN_WINDOW_WIDTH,
+  RendererAppConfig,
+  RendererMountConfig,
+  StoredMountConfig,
+  WindowBounds
+} from '../types'
 import { encrypt, decrypt } from './crypto'
+import { getMountIdentityKey } from './mountIdentity'
 import { normalizeMountPath } from './mountPath'
 
 const CONFIG_DIR = join(app.getPath('home'), '.smb-mounter')
 const CONFIG_FILE = join(CONFIG_DIR, 'config.json')
+const CORRUPT_BACKUP_FILE = join(CONFIG_DIR, 'config.json.corrupt')
 const CONFIG_DIR_MODE = 0o700
 const CONFIG_FILE_MODE = 0o600
 const MIN_RETRY_INTERVAL = 5
 const MAX_RETRY_INTERVAL = 300
+const MIN_CHECK_INTERVAL = 5
+const MAX_CHECK_INTERVAL = 300
 
 type MountWriteInput = Partial<StoredMountConfig> & { password?: string }
 
@@ -26,7 +42,7 @@ function requireNonEmptyString(value: unknown, fieldName: string): string {
 
 function requireServer(value: unknown): string {
   const server = requireNonEmptyString(value, 'Server')
-  if (server.includes('/') || server.includes('\\')) {
+  if (server.includes('/') || server.includes('\\') || /\s/.test(server)) {
     throw new Error('Server must be a hostname or IP address')
   }
 
@@ -75,12 +91,57 @@ function normalizeBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
 }
 
-function normalizeRetryInterval(value: unknown, fallback: number): number {
+function normalizeBoundedInt(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return fallback
   }
 
-  return Math.min(Math.max(Math.round(value), MIN_RETRY_INTERVAL), MAX_RETRY_INTERVAL)
+  return Math.min(Math.max(Math.round(value), min), max)
+}
+
+function normalizeLanguage(value: unknown): AppLanguage | undefined {
+  return value === 'zh' || value === 'en' ? value : undefined
+}
+
+function normalizeWindowBounds(value: unknown): WindowBounds | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined
+  }
+  const { width, height } = value as { width?: unknown; height?: unknown }
+  if (typeof width !== 'number' || !Number.isFinite(width) || typeof height !== 'number' || !Number.isFinite(height)) {
+    return undefined
+  }
+  return {
+    width: Math.min(Math.max(Math.round(width), MIN_WINDOW_WIDTH), MAX_WINDOW_WIDTH),
+    height: Math.min(Math.max(Math.round(height), MIN_WINDOW_HEIGHT), MAX_WINDOW_HEIGHT)
+  }
+}
+
+function normalizeComparablePath(mountPath: string): string {
+  return normalizeMountPath(mountPath).replace(/\/+$/, '').toLowerCase()
+}
+
+function assertUniqueMount(
+  mounts: StoredMountConfig[],
+  candidate: { server: string; shareName: string; username: string; mountPath: string },
+  excludeId?: string
+): void {
+  const candidateIdentity = getMountIdentityKey(candidate)
+  const candidatePath = normalizeComparablePath(candidate.mountPath)
+
+  for (const existing of mounts) {
+    if (excludeId && existing.id === excludeId) {
+      continue
+    }
+
+    if (getMountIdentityKey(existing) === candidateIdentity) {
+      throw new Error(`A share configuration for ${candidate.server}/${candidate.shareName} (${candidate.username}) already exists`)
+    }
+
+    if (normalizeComparablePath(existing.mountPath) === candidatePath) {
+      throw new Error(`Mount path ${candidate.mountPath} is already used by "${existing.name}"`)
+    }
+  }
 }
 
 function normalizeMountForAdd(mount: MountWriteInput): Omit<StoredMountConfig, 'id' | 'createdAt' | 'updatedAt'> & { password?: string } {
@@ -92,7 +153,7 @@ function normalizeMountForAdd(mount: MountWriteInput): Omit<StoredMountConfig, '
     mountPath: requireMountPath(mount.mountPath),
     autoMount: normalizeBoolean(mount.autoMount, false),
     autoRetry: normalizeBoolean(mount.autoRetry, false),
-    retryInterval: normalizeRetryInterval(mount.retryInterval, 30),
+    retryInterval: normalizeBoundedInt(mount.retryInterval, MIN_RETRY_INTERVAL, MAX_RETRY_INTERVAL, 30),
     password: typeof mount.password === 'string' ? mount.password : undefined
   }
 }
@@ -106,9 +167,43 @@ function normalizeMountUpdates(updates: MountWriteInput, existing: StoredMountCo
     mountPath: optionalMountPath(updates.mountPath) ?? existing.mountPath,
     autoMount: normalizeBoolean(updates.autoMount, existing.autoMount),
     autoRetry: normalizeBoolean(updates.autoRetry, existing.autoRetry),
-    retryInterval: normalizeRetryInterval(updates.retryInterval, existing.retryInterval),
+    retryInterval: normalizeBoundedInt(updates.retryInterval, MIN_RETRY_INTERVAL, MAX_RETRY_INTERVAL, existing.retryInterval),
     password: typeof updates.password === 'string' ? updates.password : undefined
   }
+}
+
+function sanitizeSettings(raw: Partial<AppSettings> | undefined, base: AppSettings): AppSettings {
+  const merged = { ...base, ...(raw ?? {}) }
+  const normalizedPath = typeof merged.defaultMountPath === 'string' && merged.defaultMountPath.trim()
+    ? normalizeMountPath(merged.defaultMountPath)
+    : base.defaultMountPath
+  const defaultMountPath = isAbsolute(normalizedPath) && normalizedPath !== '/'
+    ? normalizedPath
+    : base.defaultMountPath
+  const theme = merged.theme === 'light' || merged.theme === 'dark' || merged.theme === 'system'
+    ? merged.theme
+    : base.theme
+
+  const next: AppSettings = {
+    launchAtLogin: normalizeBoolean(merged.launchAtLogin, base.launchAtLogin),
+    showNotifications: normalizeBoolean(merged.showNotifications, base.showNotifications),
+    defaultMountPath,
+    checkInterval: normalizeBoundedInt(merged.checkInterval, MIN_CHECK_INTERVAL, MAX_CHECK_INTERVAL, base.checkInterval),
+    diagnosticMode: normalizeBoolean(merged.diagnosticMode, base.diagnosticMode),
+    theme
+  }
+
+  const language = normalizeLanguage(merged.language)
+  if (language) {
+    next.language = language
+  }
+
+  const windowBounds = normalizeWindowBounds(merged.windowBounds)
+  if (windowBounds) {
+    next.windowBounds = windowBounds
+  }
+
+  return next
 }
 
 function ensureConfigDir(): void {
@@ -118,11 +213,25 @@ function ensureConfigDir(): void {
   chmodSync(CONFIG_DIR, CONFIG_DIR_MODE)
 }
 
+function backupCorruptConfigFile(): void {
+  try {
+    if (existsSync(CONFIG_FILE)) {
+      const backupTarget = existsSync(CORRUPT_BACKUP_FILE)
+        ? `${CORRUPT_BACKUP_FILE}.${Date.now()}`
+        : CORRUPT_BACKUP_FILE
+      copyFileSync(CONFIG_FILE, backupTarget)
+      chmodSync(backupTarget, CONFIG_FILE_MODE)
+    }
+  } catch {
+    // Ignore backup errors when recovery itself fails
+  }
+}
+
 function loadRawConfig(): AppConfig {
   ensureConfigDir()
 
   if (!existsSync(CONFIG_FILE)) {
-    return { mounts: [], settings: DEFAULT_SETTINGS }
+    return { mounts: [], settings: { ...DEFAULT_SETTINGS } }
   }
 
   try {
@@ -137,20 +246,30 @@ function loadRawConfig(): AppConfig {
             : mount.mountPath
         }))
       : []
-    const settings = {
-      ...DEFAULT_SETTINGS,
-      ...(parsed.settings ?? {})
-    }
 
     return {
       mounts,
-      settings: {
-        ...settings,
-        defaultMountPath: normalizeMountPath(settings.defaultMountPath)
-      }
+      settings: sanitizeSettings(parsed.settings, DEFAULT_SETTINGS)
     }
-  } catch {
-    return { mounts: [], settings: DEFAULT_SETTINGS }
+  } catch (error) {
+    console.error('Failed to parse config file, backing up corrupt file:', error)
+    backupCorruptConfigFile()
+    return { mounts: [], settings: { ...DEFAULT_SETTINGS } }
+  }
+}
+
+export function toRendererMountConfig(mount: StoredMountConfig): RendererMountConfig {
+  const { encryptedPassword, ...publicFields } = mount
+  return {
+    ...publicFields,
+    hasPassword: Boolean(encryptedPassword)
+  }
+}
+
+export function toRendererAppConfig(config: AppConfig): RendererAppConfig {
+  return {
+    mounts: config.mounts.map(toRendererMountConfig),
+    settings: config.settings
   }
 }
 
@@ -160,13 +279,23 @@ export function loadConfig(): AppConfig {
 
 export function saveConfig(config: AppConfig): void {
   ensureConfigDir()
+  const tempFile = join(CONFIG_DIR, `.config.json.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`)
   try {
-    writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), {
+    writeFileSync(tempFile, JSON.stringify(config, null, 2), {
       encoding: 'utf8',
       mode: CONFIG_FILE_MODE
     })
+    chmodSync(tempFile, CONFIG_FILE_MODE)
+    renameSync(tempFile, CONFIG_FILE)
     chmodSync(CONFIG_FILE, CONFIG_FILE_MODE)
   } catch (error) {
+    try {
+      if (existsSync(tempFile)) {
+        rmSync(tempFile, { force: true })
+      }
+    } catch {
+      // Ignore cleanup failure
+    }
     console.error('Failed to save config:', error)
     throw new Error('Failed to save configuration file')
   }
@@ -184,6 +313,7 @@ export function addMount(mount: Omit<StoredMountConfig, 'id' | 'createdAt' | 'up
   const config = loadRawConfig()
 
   const { password, ...mountWithoutPassword } = normalizeMountForAdd(mount)
+  assertUniqueMount(config.mounts, mountWithoutPassword)
 
   const now = Date.now()
   const newMount: StoredMountConfig = {
@@ -220,6 +350,8 @@ export function updateMount(id: string, updates: Partial<StoredMountConfig> & { 
       : existing.encryptedPassword
   }
 
+  assertUniqueMount(config.mounts, updated, existing.id)
+
   config.mounts[index] = updated
   saveConfig(config)
 
@@ -248,15 +380,12 @@ export function getDecryptedPassword(mount: StoredMountConfig): string | null {
 }
 
 export function getSettings(): AppSettings {
-  return {
-    ...DEFAULT_SETTINGS,
-    ...loadConfig().settings
-  }
+  return sanitizeSettings(loadConfig().settings, DEFAULT_SETTINGS)
 }
 
 export function updateSettings(updates: Partial<AppSettings>): AppSettings {
   const config = loadRawConfig()
-  config.settings = { ...DEFAULT_SETTINGS, ...config.settings, ...updates }
+  config.settings = sanitizeSettings(updates, config.settings)
   saveConfig(config)
   return config.settings
 }

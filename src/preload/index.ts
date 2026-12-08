@@ -1,22 +1,30 @@
 // src/preload/index.ts
 import { contextBridge, ipcRenderer } from 'electron'
+import type {
+  AppSettings,
+  MountStatus,
+  MountWritePayload,
+  SMBShareListInput,
+  TestConnectionInput
+} from '../types'
+
+interface MountStatusChangedEvent {
+  configId: string
+  status: MountStatus
+}
 
 const api = {
   // Config
   getConfig: () => ipcRenderer.invoke('get-config'),
   getMounts: () => ipcRenderer.invoke('get-mounts'),
-  addMount: (mount: any) => ipcRenderer.invoke('add-mount', mount),
-  updateMount: (id: string, updates: any) => ipcRenderer.invoke('update-mount', id, updates),
+  addMount: (mount: MountWritePayload) => ipcRenderer.invoke('add-mount', mount),
+  updateMount: (id: string, updates: Partial<MountWritePayload>) => ipcRenderer.invoke('update-mount', id, updates),
   deleteMount: (id: string) => ipcRenderer.invoke('delete-mount', id),
   getSettings: () => ipcRenderer.invoke('get-settings'),
-  updateSettings: (updates: any) => ipcRenderer.invoke('update-settings', updates),
+  updateSettings: (updates: Partial<AppSettings>) => ipcRenderer.invoke('update-settings', updates),
   discoverSMBServers: () => ipcRenderer.invoke('discover-smb-servers'),
-  listSMBShares: (input: {
-    server: string
-    username: string
-    password: string
-    includeHidden?: boolean
-  }) => ipcRenderer.invoke('list-smb-shares', input),
+  listSMBShares: (input: SMBShareListInput) => ipcRenderer.invoke('list-smb-shares', input),
+  testSMBConnection: (input: TestConnectionInput) => ipcRenderer.invoke('test-smb-connection', input),
 
   // Mount operations
   mount: (configId: string) => ipcRenderer.invoke('mount', configId),
@@ -31,10 +39,11 @@ const api = {
   resolveSystemMountForPath: (selectedPath: string) => ipcRenderer.invoke('resolve-system-mount-for-path', selectedPath),
   openPathInFinder: (mountPath: string) => ipcRenderer.invoke('open-path-in-finder', mountPath),
   openDiagnosticLogFile: () => ipcRenderer.invoke('open-diagnostic-log-file'),
+  openLocalNetworkSettings: () => ipcRenderer.invoke('open-local-network-settings'),
 
   // Events
-  onMountStatusChanged: (callback: (data: any) => void) => {
-    const listener = (_: Electron.IpcRendererEvent, data: any) => callback(data)
+  onMountStatusChanged: (callback: (data: MountStatusChangedEvent) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, data: MountStatusChangedEvent) => callback(data)
     ipcRenderer.on('mount-status-changed', listener)
     return () => ipcRenderer.removeListener('mount-status-changed', listener)
   },

@@ -1,13 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
+import type { AppSettings as SharedAppSettings } from '../../types'
 
-export interface AppSettings {
-  launchAtLogin: boolean
-  showNotifications: boolean
-  defaultMountPath: string
-  checkInterval: number
-  diagnosticMode: boolean
-  theme: 'system' | 'light' | 'dark'
-}
+export type AppSettings = SharedAppSettings
 
 export function useConfig() {
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -25,14 +19,14 @@ export function useConfig() {
   }, [])
 
   useEffect(() => {
-    loadSettings()
+    void loadSettings()
   }, [loadSettings])
 
-  const updateSettings = async (updates: Partial<AppSettings>) => {
+  const updateSettings = useCallback(async (updates: Partial<AppSettings>) => {
     const result = await window.api.updateSettings(updates)
     setSettings(result)
     return result
-  }
+  }, [])
 
   return { settings, updateSettings, refresh: loadSettings, loading }
 }

@@ -62,7 +62,36 @@ test('redacts passwords from mount_smbfs failure messages', async () => {
 
     assert.equal(result.success, false)
     assert.equal(result.error.includes('super-secret'), false)
-    assert.equal(result.error.includes('//admin:***@192.168.31.6/files'), true)
+    assert.equal(result.error.includes('//***@192.168.31.6/files'), true)
+  } finally {
+    childProcess.spawn = originalSpawn
+    delete require.cache[require.resolve('../out-test/core/smb.js')]
+  }
+})
+
+test('redacts credentials from successful command output', async () => {
+  const originalSpawn = childProcess.spawn
+
+  try {
+    childProcess.spawn = () => {
+      const proc = new EventEmitter()
+      proc.stdout = new EventEmitter()
+      proc.stderr = new EventEmitter()
+      proc.stdin = { write() {}, end() {} }
+      process.nextTick(() => {
+        proc.stdout.emit('data', 'connected //admin:super-secret@nas.local/files\n')
+        proc.emit('close', 0)
+      })
+      return proc
+    }
+
+    const { runCredentialCommand } = loadSMBFresh()
+    const result = await runCredentialCommand('/bin/echo', [], 'super-secret')
+
+    assert.equal(result.success, true)
+    assert.equal(result.output.includes('super-secret'), false)
+    assert.equal(result.output.includes('//admin:'), false)
+    assert.equal(result.output.includes('//***@nas.local/files'), true)
   } finally {
     childProcess.spawn = originalSpawn
     delete require.cache[require.resolve('../out-test/core/smb.js')]
@@ -96,7 +125,7 @@ test('sends the SMB password through a pseudo-terminal instead of process argume
     const { mountSMB } = loadSMBFresh()
     const result = await mountSMB('nas.local', 'files', 'admin', 'super-secret', '/tmp')
 
-    assert.deepEqual(result, { success: true })
+    assert.deepEqual(result, { success: true, exitCode: 0, signal: undefined })
     assert.equal(calls.length, 1)
     assert.equal(calls[0].command, '/usr/bin/expect')
     assert.equal(calls[0].args.some(arg => arg.includes('super-secret')), false)
@@ -199,6 +228,61 @@ test('bounds system mount-table reads with a timeout', async () => {
     await getMountedSMBShares()
 
     assert.deepEqual(receivedOptions, { timeout: 5000 })
+  } finally {
+    childProcess.execFile = originalExecFile
+    delete require.cache[require.resolve('../out-test/core/smb.js')]
+  }
+})
+
+test('reports a successful mounted share probe with parsed SMB shares', async () => {
+  const originalExecFile = childProcess.execFile
+  const mountOutput = [
+    '//admin@nas.local/%E6%96%87%E4%BB%B6 on /Volumes/文件 (smbfs, nodev, nosuid, mounted by huangjiayu)',
+    '/dev/disk3s1 on / (apfs, sealed, local, read-only, journaled)'
+  ].join('\n')
+
+  try {
+    childProcess.execFile = (_command, _args, options, callback) => {
+      const done = typeof options === 'function' ? options : callback
+      done(null, { stdout: mountOutput, stderr: '' })
+    }
+
+    const { probeMountedSMBShares } = loadSMBFresh()
+    const result = await probeMountedSMBShares()
+
+    assert.equal(result.ok, true)
+    assert.deepEqual(result.shares.map(share => [share.server, share.shareName, share.mountPath]), [
+      ['nas.local', '文件', '/Volumes/文件']
+    ])
+  } finally {
+    childProcess.execFile = originalExecFile
+    delete require.cache[require.resolve('../out-test/core/smb.js')]
+  }
+})
+
+test('distinguishes a failed mounted share probe from an empty mount table', async () => {
+  const originalExecFile = childProcess.execFile
+
+  try {
+    childProcess.execFile = (_command, _args, options, callback) => {
+      const done = typeof options === 'function' ? options : callback
+      done(new Error('mount table unavailable'))
+    }
+
+    const { probeMountedSMBShares } = loadSMBFresh()
+    const failed = await probeMountedSMBShares()
+
+    assert.equal(failed.ok, false)
+    assert.match(failed.error, /mount table unavailable/)
+
+    childProcess.execFile = (_command, _args, options, callback) => {
+      const done = typeof options === 'function' ? options : callback
+      done(null, { stdout: '', stderr: '' })
+    }
+
+    const empty = await loadSMBFresh().probeMountedSMBShares()
+
+    assert.deepEqual(empty, { ok: true, shares: [] })
   } finally {
     childProcess.execFile = originalExecFile
     delete require.cache[require.resolve('../out-test/core/smb.js')]

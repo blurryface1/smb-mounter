@@ -5,6 +5,8 @@ import { existsSync } from 'fs'
 import { MountIdentity, isSameMountIdentity } from './mountIdentity'
 import { diagnosticLog, DiagnosticLogLevel } from './diagnosticLogger'
 import { ensureMountDirectory, getRecommendedMountPath, normalizeMountPath } from './mountPath'
+import { MountOperationResult } from '../types'
+import { redactSensitiveText } from './mountDiagnostics'
 
 const execFileAsync = promisify(execFile)
 const SYSTEM_SMB_AUTOMOUNT_ROOT = '/System/Volumes/Data/mnt/SMB'
@@ -45,10 +47,7 @@ set result [wait]
 exit [lindex $result 3]
 `
 
-export interface MountResult {
-  success: boolean
-  error?: string
-}
+export interface MountResult extends MountOperationResult {}
 
 export interface NativeCommandResult extends MountResult {
   output: string
@@ -58,6 +57,10 @@ export interface MountedSMBShare extends MountIdentity {
   mountPath: string
   target: string
 }
+
+export type MountedSMBSharesProbeResult =
+  | { ok: true; shares: MountedSMBShare[] }
+  | { ok: false; error: string }
 
 type CommandRunner = (command: string, args: string[]) => Promise<void>
 type DiagnosticLogRunner = (level: DiagnosticLogLevel, event: string, metadata?: Record<string, unknown>) => Promise<void>
@@ -126,13 +129,8 @@ export function safeDecodeURIComponent(value: string): string {
   }
 }
 
-function redactSMBUrlPassword(message: string): string {
-  return message.replace(/\/\/([^:@/\s]+):([^@/\s]+)@/g, '//$1:***@')
-}
-
 function redactCredential(message: string, password: string): string {
-  const redactedUrl = redactSMBUrlPassword(message)
-  return password ? redactedUrl.split(password).join('***') : redactedUrl
+  return redactSensitiveText(message, password)
 }
 
 interface ManagedCommandOptions {
@@ -177,7 +175,7 @@ function runManagedCommand(
       if (settled) return
       settled = true
       clearTimeout(timeoutId)
-      resolve({ ...result, output })
+      resolve({ ...result, output: redactCredential(output, password) })
     }
     const collectOutput = (data: Buffer | string): void => {
       output += data.toString()
@@ -193,13 +191,13 @@ function runManagedCommand(
       proc.stdin?.write(`${password}\n`)
       proc.stdin?.end()
     }
-    proc.on('close', (code) => {
+    proc.on('close', (code, signal) => {
       if (code === 0) {
-        finish({ success: true })
+        finish({ success: true, exitCode: code, signal })
         return
       }
       const error = output.trim() || `${command} exited with code ${code}`
-      finish({ success: false, error: redactCredential(error, password) })
+      finish({ success: false, error: redactCredential(error, password), exitCode: code, signal })
     })
     proc.on('error', (error) => {
       finish({ success: false, error: redactCredential(error.message, password) })
@@ -218,8 +216,8 @@ export function runCredentialCommand(
 
 function toMountResult(result: NativeCommandResult): MountResult {
   return result.success
-    ? { success: true }
-    : { success: false, error: result.error }
+    ? { success: true, exitCode: result.exitCode, signal: result.signal }
+    : { success: false, error: result.error, exitCode: result.exitCode, signal: result.signal }
 }
 
 export function isSystemAutomountPath(mountPath: string): boolean {
@@ -363,17 +361,25 @@ export async function getMountedShares(): Promise<Map<string, string>> {
   }
 }
 
-export async function getMountedSMBShares(): Promise<MountedSMBShare[]> {
+export async function probeMountedSMBShares(): Promise<MountedSMBSharesProbeResult> {
   try {
     const { stdout } = await execFileAsync('mount', [], { timeout: STATUS_COMMAND_TIMEOUT_MS })
 
-    return stdout.trim().split('\n').filter(line => line.includes('(smbfs')).flatMap(line => {
+    const shares = stdout.trim().split('\n').filter(line => line.includes('(smbfs')).flatMap(line => {
       const parsed = parseSMBMountLine(line)
       return parsed ? [parsed] : []
     })
-  } catch {
-    return []
+
+    return { ok: true, shares }
+  } catch (error: any) {
+    const message = error?.message ? redactSensitiveText(String(error.message)) : 'Failed to inspect mounted SMB shares'
+    return { ok: false, error: message }
   }
+}
+
+export async function getMountedSMBShares(): Promise<MountedSMBShare[]> {
+  const result = await probeMountedSMBShares()
+  return result.ok ? result.shares : []
 }
 
 export async function isMountActive(mountPath: string, identity?: MountIdentity): Promise<boolean> {

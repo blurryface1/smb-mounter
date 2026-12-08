@@ -71,7 +71,7 @@ SMB Mounter lives in your menu bar. Open settings, refresh all mounts, or quit f
 
 Download the latest `.dmg` from the [Releases](https://github.com/blurryface1/smb-mounter/releases) page.
 
-> Local builds remain unsigned when no Developer ID identity is available. On first launch, right-click the app in Finder and select **Open** to bypass Gatekeeper.
+> Build commands always sign the complete application. They use a valid local Developer ID certificate, `CSC_LINK`/`CSC_NAME`, or `MAC_IDENTITY` when supplied; otherwise they use complete ad-hoc signing. Ad-hoc signatures do not provide notarization or Gatekeeper distribution trust.
 
 ### Build from source
 
@@ -83,6 +83,8 @@ npm run dist:universal
 ```
 
 The `.dmg` and `.zip` artifacts will be written to `release/`.
+
+To use a specific keychain identity, set `MAC_IDENTITY` before running a build. For CI certificates, provide `CSC_LINK` and the matching electron-builder certificate variables. Each packaging command verifies the signature, bundle identifiers, app version, architecture, and required entitlements before succeeding. Signing can improve macOS execution policy compatibility, but local-network permission decisions and NECP policy can still prevent SMB access.
 
 ---
 

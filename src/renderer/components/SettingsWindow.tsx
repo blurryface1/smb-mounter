@@ -1,27 +1,95 @@
 /// <reference types="vite/client" />
 
-import { useEffect, useState } from 'react'
-import { useMounts } from '../hooks/useMounts'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMounts, MountConfig } from '../hooks/useMounts'
 import { useConfig } from '../hooks/useConfig'
-import { MountConfig } from '../hooks/useMounts'
+import Sidebar from './Sidebar'
+import StatusStrip from './StatusStrip'
 import MountList from './MountList'
+import SettingsView, { SettingsViewHandle } from './SettingsView'
 import MountForm from './MountForm'
-import ImportMountsModal from './ImportMountsModal'
-import SettingsPanel from './SettingsPanel'
+import ImportMountsModal, { ImportResultSummary } from './ImportMountsModal'
+import ConfirmDialog from './ConfirmDialog'
+import ToastBanner, { ToastMessage } from './ToastBanner'
+import { ImportIcon, PlusIcon, RefreshIcon } from './Icons'
 import { useI18n, Locale } from '../i18n'
 import { getMountIdentityKey } from '../../core/mountIdentity'
-import { getMountSummary } from '../ui/mountPresentation'
-import windowIcon from '../assets/windowIcon.png'
+import {
+  filterMountsByView,
+  getMountSummary,
+  getServerGroups,
+  ShareNavigationView
+} from '../ui/mountPresentation'
+import type { MountFormDraft } from '../ui/mountFormHelpers'
+import type { DetectedMount } from '../../types'
+
+const TOAST_DURATION_MS = 4000
 
 export default function SettingsWindow() {
   const { t, locale, changeLanguage } = useI18n()
-  const { mounts, statuses, loading, addMount, updateMount, deleteMount, mount, unmount, retry, refresh } = useMounts()
+  const {
+    mounts,
+    statuses,
+    loading,
+    refreshing,
+    addMount,
+    updateMount,
+    deleteMount,
+    mount,
+    unmount,
+    retry,
+    refresh
+  } = useMounts()
   const { settings, updateSettings } = useConfig()
 
+  const [activeView, setActiveView] = useState<ShareNavigationView>({ kind: 'all' })
   const [showForm, setShowForm] = useState(false)
   const [editingMount, setEditingMount] = useState<MountConfig | null>(null)
   const [showImportModal, setShowImportModal] = useState(false)
-  const [showSettings, setShowSettings] = useState(false)
+  const [deletingMount, setDeletingMount] = useState<MountConfig | null>(null)
+  const [deletingBusy, setDeletingBusy] = useState(false)
+  const [batchOperating, setBatchOperating] = useState(false)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+  const languageMigratedRef = useRef(false)
+  const navigatingRef = useRef(false)
+  const settingsViewRef = useRef<SettingsViewHandle | null>(null)
+
+  const hasModalOpen = showForm || showImportModal || Boolean(deletingMount)
+
+  const showToast = useCallback((tone: ToastMessage['tone'], text: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current)
+    }
+    setToast({ id: Date.now(), tone, text })
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null)
+      toastTimerRef.current = null
+    }, TOAST_DURATION_MS)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!settings || languageMigratedRef.current) {
+      return
+    }
+    languageMigratedRef.current = true
+
+    if (settings.language === 'zh' || settings.language === 'en') {
+      if (settings.language !== locale) {
+        changeLanguage(settings.language)
+      }
+    } else {
+      void updateSettings({ language: locale })
+    }
+  }, [changeLanguage, locale, settings, updateSettings])
 
   useEffect(() => {
     const theme = settings?.theme ?? 'system'
@@ -43,14 +111,63 @@ export default function SettingsWindow() {
     return () => mediaQuery.removeEventListener('change', applyTheme)
   }, [settings?.theme])
 
-  const summary = getMountSummary(mounts, Array.from(statuses.values()))
-  const summaryItems = summary.total === 0
-    ? [t.summary.empty]
-    : [
-        t.summary.mounted.replace('{count}', String(summary.mounted)),
-        t.summary.errors.replace('{count}', String(summary.errors)),
-        t.summary.autoRetry.replace('{count}', String(summary.autoRetry))
-      ]
+  const statusList = useMemo(() => Array.from(statuses.values()), [statuses])
+  const summary = useMemo(() => getMountSummary(mounts, statusList), [mounts, statusList])
+  const serverGroups = useMemo(() => getServerGroups(mounts, statusList), [mounts, statusList])
+  const visibleMounts = useMemo(
+    () => filterMountsByView(mounts, statuses, activeView),
+    [activeView, mounts, statuses]
+  )
+
+  const attentionCount = useMemo(
+    () => mounts.filter(item => {
+      const current = statuses.get(item.id)?.status ?? 'disconnected'
+      return current === 'error' || current === 'disconnected'
+    }).length,
+    [mounts, statuses]
+  )
+
+  const unmountedCount = useMemo(
+    () => mounts.filter(item => {
+      const current = statuses.get(item.id)?.status ?? 'disconnected'
+      return current !== 'mounted' && current !== 'pending'
+    }).length,
+    [mounts, statuses]
+  )
+
+  useEffect(() => {
+    if (activeView.kind === 'server') {
+      const stillExists = serverGroups.some(group => group.serverKey === activeView.serverKey)
+      if (!stillExists) {
+        setActiveView({ kind: 'all' })
+      }
+    }
+  }, [activeView, serverGroups])
+
+  const requestNavigation = useCallback(async (nextView: ShareNavigationView) => {
+    if (hasModalOpen || navigatingRef.current) {
+      return
+    }
+    if (
+      activeView.kind === nextView.kind &&
+      (activeView.kind !== 'server' || (nextView.kind === 'server' && activeView.serverKey === nextView.serverKey))
+    ) {
+      return
+    }
+
+    navigatingRef.current = true
+    try {
+      if (activeView.kind === 'settings' && settingsViewRef.current) {
+        const committed = await settingsViewRef.current.commitPendingChanges()
+        if (!committed) {
+          return
+        }
+      }
+      setActiveView(nextView)
+    } finally {
+      navigatingRef.current = false
+    }
+  }, [activeView, hasModalOpen])
 
   const handleAddNew = () => {
     setEditingMount(null)
@@ -62,15 +179,22 @@ export default function SettingsWindow() {
     setShowForm(true)
   }
 
-  const handleSave = async (data: any, options?: { mountAfterSave?: boolean }) => {
+  const handleSave = async (data: MountFormDraft, options?: { mountAfterSave?: boolean }) => {
     if (editingMount) {
       await updateMount(editingMount.id, data)
     } else {
       const addedMount = await addMount(data)
       if (options?.mountAfterSave) {
-        const result = await mount(addedMount.id)
-        if (!result.success && result.error) {
-          console.error(t.errors.mountFailed, result.error)
+        try {
+          const result = await mount(addedMount.id)
+          if (!result.success) {
+            showToast('error', result.error ? `${t.errors.mountFailed}: ${result.error}` : t.errors.mountFailed)
+          } else {
+            showToast('success', t.toast.mounted.replace('{name}', addedMount.name))
+          }
+        } catch (error) {
+          const detail = error instanceof Error && error.message ? `: ${error.message}` : ''
+          showToast('error', `${t.errors.mountFailed}${detail}`)
         }
       }
     }
@@ -78,158 +202,303 @@ export default function SettingsWindow() {
     setEditingMount(null)
   }
 
-  const handleDelete = async (mountConfig: MountConfig) => {
-    if (!window.confirm(t.confirmDelete)) {
-      return
-    }
+  const handleConfirmDelete = async (shouldUnmount: boolean) => {
+    if (!deletingMount) return
+    setDeletingBusy(true)
+    try {
+      const target = deletingMount
+      if (shouldUnmount) {
+        const result = await unmount(target.id)
+        if (!result.success) {
+          showToast('error', result.error ? `${t.errors.unmountFailed}: ${result.error}` : t.errors.unmountFailed)
+          return
+        }
+      }
 
-    const currentStatus = statuses.get(mountConfig.id)?.status || 'disconnected'
-    if (currentStatus === 'mounted' && window.confirm(t.confirmUnmountOnDelete)) {
-      const result = await unmount(mountConfig.id)
-      if (!result.success && result.error) {
-        console.error(t.errors.unmountFailed, result.error)
+      const deleted = await deleteMount(target.id)
+      if (!deleted) {
+        showToast('error', t.errors.deleteFailed)
         return
       }
+      setDeletingMount(null)
+      showToast('success', t.toast.deleted.replace('{name}', target.name))
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : t.errors.deleteFailed)
+    } finally {
+      setDeletingBusy(false)
     }
-
-    await deleteMount(mountConfig.id)
   }
 
   const handleOpenInFinder = async (mountConfig: MountConfig) => {
-    const result = await window.api.openPathInFinder(mountConfig.mountPath)
-    if (!result.success && result.error) {
-      console.error(t.errors.openInFinderFailed, result.error)
+    try {
+      const result = await window.api.openPathInFinder(mountConfig.mountPath)
+      if (!result.success) {
+        showToast('error', result.error ? `${t.errors.openInFinderFailed}: ${result.error}` : t.errors.openInFinderFailed)
+      }
+    } catch (error) {
+      const detail = error instanceof Error && error.message ? `: ${error.message}` : ''
+      showToast('error', `${t.errors.openInFinderFailed}${detail}`)
+    }
+  }
+
+  const handleCopyPath = async (mountPath: string) => {
+    try {
+      await navigator.clipboard.writeText(mountPath)
+      showToast('info', `${t.actions.pathCopied}: ${mountPath}`)
+    } catch {
+      showToast('error', t.errors.copyPathFailed)
     }
   }
 
   const handleMount = async (id: string) => {
-    const result = await mount(id)
-    if (!result.success && result.error) {
-      console.error(t.errors.mountFailed, result.error)
+    const target = mounts.find(item => item.id === id)
+    try {
+      const result = await mount(id)
+      if (!result.success) {
+        showToast('error', result.error ? `${t.errors.mountFailed}: ${result.error}` : t.errors.mountFailed)
+      } else if (target) {
+        showToast('success', t.toast.mounted.replace('{name}', target.name))
+      }
+    } catch (error) {
+      const detail = error instanceof Error && error.message ? `: ${error.message}` : ''
+      showToast('error', `${t.errors.mountFailed}${detail}`)
     }
   }
 
   const handleUnmount = async (id: string) => {
-    const result = await unmount(id)
-    if (!result.success && result.error) {
-      console.error(t.errors.unmountFailed, result.error)
+    const target = mounts.find(item => item.id === id)
+    try {
+      const result = await unmount(id)
+      if (!result.success) {
+        showToast('error', result.error ? `${t.errors.unmountFailed}: ${result.error}` : t.errors.unmountFailed)
+      } else if (target) {
+        showToast('success', t.toast.unmounted.replace('{name}', target.name))
+      }
+    } catch (error) {
+      const detail = error instanceof Error && error.message ? `: ${error.message}` : ''
+      showToast('error', `${t.errors.unmountFailed}${detail}`)
     }
   }
 
   const handleRetry = async (id: string) => {
-    const result = await retry(id)
-    if (!result.success && result.error) {
-      console.error(t.errors.retryFailed, result.error)
+    const target = mounts.find(item => item.id === id)
+    try {
+      const result = await retry(id)
+      if (!result.success) {
+        showToast('error', result.error ? `${t.errors.retryFailed}: ${result.error}` : t.errors.retryFailed)
+      } else if (target) {
+        showToast('success', t.toast.mounted.replace('{name}', target.name))
+      }
+    } catch (error) {
+      const detail = error instanceof Error && error.message ? `: ${error.message}` : ''
+      showToast('error', `${t.errors.retryFailed}${detail}`)
+    }
+  }
+
+  const handleMountAll = async () => {
+    const targets = mounts.filter(item => {
+      const status = statuses.get(item.id)?.status ?? 'disconnected'
+      return status !== 'mounted' && status !== 'pending'
+    })
+    if (targets.length === 0) {
+      showToast('info', t.toast.batchNothingToMount)
+      return
+    }
+
+    setBatchOperating(true)
+    try {
+      const results = await Promise.allSettled(targets.map(item => mount(item.id)))
+      const succeeded = results.filter(r => r.status === 'fulfilled' && r.value.success).length
+      const failed = results.length - succeeded
+      showToast(
+        failed > 0 ? 'error' : 'success',
+        t.toast.batchMountDone.replace('{succeeded}', String(succeeded)).replace('{failed}', String(failed))
+      )
+    } finally {
+      setBatchOperating(false)
+    }
+  }
+
+  const handleUnmountAll = async () => {
+    const targets = mounts.filter(item => statuses.get(item.id)?.status === 'mounted')
+    if (targets.length === 0) {
+      showToast('info', t.toast.batchNothingToUnmount)
+      return
+    }
+
+    setBatchOperating(true)
+    try {
+      const results = await Promise.allSettled(targets.map(item => unmount(item.id)))
+      const succeeded = results.filter(r => r.status === 'fulfilled' && r.value.success).length
+      const failed = results.length - succeeded
+      showToast(
+        failed > 0 ? 'error' : 'success',
+        t.toast.batchUnmountDone.replace('{succeeded}', String(succeeded)).replace('{failed}', String(failed))
+      )
+    } finally {
+      setBatchOperating(false)
     }
   }
 
   const handleLanguageChange = (newLocale: Locale) => {
     changeLanguage(newLocale)
+    void updateSettings({ language: newLocale })
   }
 
-  const handleImport = async (detectedMounts: any[]) => {
+  const handleImport = async (detectedMounts: DetectedMount[]): Promise<ImportResultSummary> => {
     const existingKeys = new Set(mounts.map(mountConfig => getMountIdentityKey(mountConfig)))
+    let imported = 0
+    const failed: string[] = []
 
-    for (const mount of detectedMounts) {
-      const key = getMountIdentityKey(mount)
+    for (const item of detectedMounts) {
+      const key = getMountIdentityKey(item)
       if (existingKeys.has(key)) {
         continue
       }
 
-      await addMount({
-        name: mount.shareName,
-        server: mount.server,
-        shareName: mount.shareName,
-        username: mount.username,
-        mountPath: mount.mountPath,
-        password: '',
-        autoMount: false,
-        autoRetry: false,
-        retryInterval: 30
-      })
-      existingKeys.add(key)
+      try {
+        await addMount({
+          name: item.shareName,
+          server: item.server,
+          shareName: item.shareName,
+          username: item.username,
+          mountPath: item.mountPath,
+          password: '',
+          autoMount: false,
+          autoRetry: false,
+          retryInterval: 30
+        })
+        existingKeys.add(key)
+        imported += 1
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : t.form.validation.saveFailed
+        failed.push(`${item.shareName} (${reason})`)
+      }
     }
-    setShowImportModal(false)
+
+    if (imported > 0 && failed.length === 0) {
+      showToast('success', t.import.importSuccess.replace('{count}', String(imported)))
+    }
+    return { imported, failed }
   }
 
+  const viewTitle = activeView.kind === 'all'
+    ? t.sidebar.allShares
+    : activeView.kind === 'mounted'
+      ? t.sidebar.mountedShares
+      : activeView.kind === 'attention'
+        ? t.sidebar.attentionShares
+        : activeView.kind === 'settings'
+          ? t.settingsPage.title
+          : activeView.label
+
+  const deletingStatus = deletingMount ? (statuses.get(deletingMount.id)?.status ?? 'disconnected') : 'disconnected'
+
   return (
-    <div className="h-screen flex flex-col bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
-      <header className="app-drag-region bg-white border-b border-gray-200 pl-20 pr-4 py-3 min-h-[58px] flex items-center justify-between dark:bg-gray-900 dark:border-gray-800">
-        <div className="flex items-center gap-3 min-w-0">
-          <img src={windowIcon} alt="" className="w-7 h-7 shrink-0" draggable={false} />
-          <div className="min-w-0">
-            <h1 className="text-base font-semibold text-gray-900 truncate dark:text-gray-50">{t.appName}</h1>
-            <p className="text-xs text-gray-500 truncate dark:text-gray-400">{summaryItems.join(' · ')}</p>
+    <div className="apple-stage h-screen w-screen flex">
+      <Sidebar
+        activeView={activeView}
+        totalCount={summary.total}
+        mountedCount={summary.mounted}
+        attentionCount={attentionCount}
+        errorCount={summary.errors}
+        serverGroups={serverGroups}
+        checkInterval={settings?.checkInterval ?? 30}
+        disabled={hasModalOpen}
+        onSelectView={(nextView) => void requestNavigation(nextView)}
+      />
+
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
+        <header className="app-drag-region h-[56px] px-6 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0 flex items-baseline gap-2.5">
+            <h1 className="text-[19px] font-semibold tracking-[-0.02em] ink-primary truncate">
+              {viewTitle}
+            </h1>
+            {activeView.kind !== 'settings' && visibleMounts.length > 0 && (
+              <span className="text-[13px] font-medium ink-tertiary shrink-0">
+                {visibleMounts.length}
+              </span>
+            )}
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => setShowSettings(true)}
-          className="app-no-drag p-2 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors dark:text-gray-400 dark:hover:text-gray-100 dark:hover:bg-gray-800"
-          title={t.settings}
-          aria-label={t.settings}
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-        </button>
-      </header>
+          {activeView.kind !== 'settings' && (
+            <div className="app-no-drag flex items-center gap-2 shrink-0">
+              <div className="glass-pill rounded-full p-1 flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => void refresh()}
+                  disabled={refreshing}
+                  title={refreshing ? t.refreshing : t.refresh}
+                  aria-label={refreshing ? t.refreshing : t.refresh}
+                  className="w-7 h-7 rounded-full flex items-center justify-center ink-secondary hover:ink-primary hover:bg-black/[0.06] transition-colors disabled:opacity-50 dark:hover:bg-white/10"
+                >
+                  <RefreshIcon size={14} className={refreshing ? 'animate-spin' : ''} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  title={t.import.title}
+                  aria-label={t.import.title}
+                  className="w-7 h-7 rounded-full flex items-center justify-center ink-secondary hover:ink-primary hover:bg-black/[0.06] transition-colors dark:hover:bg-white/10"
+                >
+                  <ImportIcon size={14} />
+                </button>
+              </div>
 
-      <main className="flex-1 overflow-auto p-4">
-        <div className="max-w-4xl mx-auto">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-medium text-gray-700 uppercase tracking-wide dark:text-gray-300">
-              {t.mounts}
-            </h2>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={refresh}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 rounded-md transition-colors dark:bg-gray-900 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-                {t.refresh}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowImportModal(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 rounded-md transition-colors dark:bg-gray-900 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-                {t.import.title}
-              </button>
               <button
                 type="button"
                 onClick={handleAddNew}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-md transition-colors"
+                className="glass-btn-primary rounded-full px-3.5 py-1.5 text-[13px] font-medium inline-flex items-center gap-1.5"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                {t.add}
+                <PlusIcon size={14} />
+                <span>{t.add}</span>
               </button>
             </div>
-          </div>
+          )}
+        </header>
 
-          <MountList
-            mounts={mounts}
-            statuses={statuses}
-            loading={loading}
-            onMount={handleMount}
-            onUnmount={handleUnmount}
-            onRetry={handleRetry}
-            onEdit={handleEdit}
-            onOpenInFinder={handleOpenInFinder}
-            onDelete={handleDelete}
-          />
-        </div>
-      </main>
+        <main className="flex-1 overflow-y-auto px-6 pb-6">
+          {activeView.kind === 'settings' ? (
+            <SettingsView
+              ref={settingsViewRef}
+              settings={settings}
+              locale={locale}
+              onLanguageChange={handleLanguageChange}
+              onUpdateSettings={updateSettings}
+            />
+          ) : (
+            <div className="max-w-3xl">
+              <StatusStrip
+                total={summary.total}
+                mounted={summary.mounted}
+                errors={summary.errors}
+                unmountedCount={unmountedCount}
+                batchOperating={batchOperating}
+                onInspectErrors={() => void requestNavigation({ kind: 'attention' })}
+                onMountAll={() => void handleMountAll()}
+                onUnmountAll={() => void handleUnmountAll()}
+              />
+
+              <MountList
+                mounts={visibleMounts}
+                totalMountCount={mounts.length}
+                statuses={statuses}
+                loading={loading}
+                onAddNew={handleAddNew}
+                onOpenImport={() => setShowImportModal(true)}
+                onShowAll={() => void requestNavigation({ kind: 'all' })}
+                onMount={handleMount}
+                onUnmount={handleUnmount}
+                onRetry={handleRetry}
+                onEdit={handleEdit}
+                onOpenInFinder={handleOpenInFinder}
+                onCopyPath={handleCopyPath}
+                onDelete={setDeletingMount}
+              />
+            </div>
+          )}
+        </main>
+      </div>
 
       {showForm && (
         <MountForm
@@ -243,22 +512,30 @@ export default function SettingsWindow() {
         />
       )}
 
-      {showSettings && (
-        <SettingsPanel
-          settings={settings}
-          locale={locale}
-          onClose={() => setShowSettings(false)}
-          onLanguageChange={handleLanguageChange}
-          onUpdateSettings={updateSettings}
-        />
-      )}
-
       {showImportModal && (
         <ImportMountsModal
+          existingMounts={mounts}
           onImport={handleImport}
           onClose={() => setShowImportModal(false)}
         />
       )}
+
+      {deletingMount && (
+        <ConfirmDialog
+          title={t.confirmDeleteTitle}
+          message={t.confirmDelete.replace('{name}', deletingMount.name)}
+          confirmLabel={t.delete}
+          cancelLabel={t.cancel}
+          destructive
+          checkboxLabel={deletingStatus === 'mounted' ? t.confirmUnmountOnDelete : undefined}
+          defaultCheckboxChecked={deletingStatus === 'mounted'}
+          busy={deletingBusy}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setDeletingMount(null)}
+        />
+      )}
+
+      <ToastBanner toast={toast} closeLabel={t.close} onDismiss={() => setToast(null)} />
     </div>
   )
 }

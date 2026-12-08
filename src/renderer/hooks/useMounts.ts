@@ -1,36 +1,27 @@
 import { useState, useEffect, useCallback } from 'react'
+import type {
+  MountStatus as SharedMountStatus,
+  MountWritePayload,
+  RendererMountConfig
+} from '../../types'
 
-export interface MountConfig {
-  id: string
-  name: string
-  server: string
-  shareName: string
-  username: string
-  mountPath: string
-  autoMount: boolean
-  autoRetry: boolean
-  retryInterval: number
-}
-
-export interface MountStatus {
-  configId: string
-  status: 'mounted' | 'disconnected' | 'error' | 'pending'
-  lastChecked: number
-  retryCount: number
-  errorMessage?: string
-}
+export type MountConfig = RendererMountConfig
+export type MountStatus = SharedMountStatus
 
 export function useMounts() {
   const [mounts, setMounts] = useState<MountConfig[]>([])
   const [statuses, setStatuses] = useState<Map<string, MountStatus>>(new Map())
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
 
-  const loadMounts = useCallback(async () => {
+  const syncFromMain = useCallback(async (probeSystem: boolean) => {
     try {
-      const data = await window.api.getMounts()
-      setMounts(data)
+      const [mountData, statusData] = await Promise.all([
+        window.api.getMounts(),
+        probeSystem ? window.api.refreshAllStatuses() : window.api.getAllStatuses()
+      ])
+      setMounts(mountData)
 
-      const statusData = await window.api.getAllStatuses()
       const statusMap = new Map<string, MountStatus>()
       statusData.forEach(s => statusMap.set(s.configId, s))
       setStatuses(statusMap)
@@ -41,8 +32,21 @@ export function useMounts() {
     }
   }, [])
 
+  const loadMounts = useCallback(async () => {
+    await syncFromMain(false)
+  }, [syncFromMain])
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true)
+    try {
+      await syncFromMain(true)
+    } finally {
+      setRefreshing(false)
+    }
+  }, [syncFromMain])
+
   useEffect(() => {
-    loadMounts()
+    void loadMounts()
 
     const unsubscribeStatusChanged = window.api.onMountStatusChanged((data) => {
       setStatuses(prev => {
@@ -53,7 +57,7 @@ export function useMounts() {
     })
 
     const unsubscribeRefreshAll = window.api.onRefreshAllMounts(() => {
-      loadMounts()
+      void loadMounts()
     })
 
     return () => {
@@ -62,13 +66,13 @@ export function useMounts() {
     }
   }, [loadMounts])
 
-  const addMount = async (mount: Omit<MountConfig, 'id'> & { password: string }) => {
+  const addMount = async (mount: MountWritePayload) => {
     const result = await window.api.addMount(mount)
     await loadMounts()
     return result
   }
 
-  const updateMount = async (id: string, updates: Partial<MountConfig> & { password?: string }) => {
+  const updateMount = async (id: string, updates: Partial<MountWritePayload>) => {
     const result = await window.api.updateMount(id, updates)
     await loadMounts()
     return result
@@ -85,9 +89,16 @@ export function useMounts() {
   const retry = async (id: string) => window.api.retryMount(id)
 
   return {
-    mounts, statuses, loading,
-    addMount, updateMount, deleteMount,
-    mount, unmount, retry,
-    refresh: loadMounts
+    mounts,
+    statuses,
+    loading,
+    refreshing,
+    addMount,
+    updateMount,
+    deleteMount,
+    mount,
+    unmount,
+    retry,
+    refresh
   }
 }

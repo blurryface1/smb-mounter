@@ -1,99 +1,135 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MountConfig, MountStatus } from '../hooks/useMounts'
 import { useI18n } from '../i18n'
-import { getMountDetailParts, getPrimaryMountAction, formatErrorSummary } from '../ui/mountPresentation'
+import { getPrimaryMountAction, formatErrorSummary, truncatePath } from '../ui/mountPresentation'
+import MountErrorDetails from './MountErrorDetails'
+import {
+  BoltIcon,
+  CheckIcon,
+  CopyIcon,
+  DriveIcon,
+  EditIcon,
+  EjectIcon,
+  FolderIcon,
+  GlobeIcon,
+  MoreIcon,
+  RefreshIcon,
+  TrashIcon
+} from './Icons'
 
 interface MountItemProps {
   mount: MountConfig
   status?: MountStatus
+  isMenuOpen: boolean
+  onToggleMenu: () => void
+  onCloseMenu: () => void
   onMount: (id: string) => Promise<void>
   onUnmount: (id: string) => Promise<void>
   onRetry: (id: string) => Promise<void>
   onEdit: (mount: MountConfig) => void
   onOpenInFinder: (mount: MountConfig) => Promise<void>
-  onDelete: (mount: MountConfig) => Promise<void>
+  onCopyPath: (mountPath: string) => Promise<void>
+  onDelete: (mount: MountConfig) => void
 }
 
-const statusColors = {
-  mounted: 'bg-green-500',
-  disconnected: 'bg-gray-400',
-  error: 'bg-red-500',
-  pending: 'bg-yellow-500 animate-pulse'
+const statusVisuals = {
+  mounted: {
+    tile: 'bg-gradient-to-b from-emerald-400/25 to-emerald-600/14 border-emerald-500/30 text-emerald-600 dark:from-emerald-400/24 dark:to-emerald-500/10 dark:border-emerald-400/28 dark:text-emerald-300',
+    dot: 'bg-emerald-500 dark:bg-emerald-400',
+    pill: 'bg-emerald-500/14 text-emerald-700 dark:bg-emerald-400/16 dark:text-emerald-300'
+  },
+  disconnected: {
+    tile: 'bg-gradient-to-b from-black/[0.06] to-black/[0.03] border-black/[0.08] ink-secondary dark:from-white/12 dark:to-white/[0.04] dark:border-white/14',
+    dot: 'bg-gray-400 dark:bg-gray-500',
+    pill: 'bg-black/[0.06] ink-secondary dark:bg-white/10'
+  },
+  pending: {
+    tile: 'bg-gradient-to-b from-amber-400/25 to-amber-600/14 border-amber-500/30 text-amber-600 dark:from-amber-400/24 dark:to-amber-500/10 dark:border-amber-400/28 dark:text-amber-300',
+    dot: 'bg-amber-500 animate-pulse',
+    pill: 'bg-amber-500/16 text-amber-800 dark:bg-amber-400/18 dark:text-amber-300'
+  },
+  error: {
+    tile: 'bg-gradient-to-b from-red-400/25 to-red-600/14 border-red-500/30 text-red-600 dark:from-red-400/24 dark:to-red-500/10 dark:border-red-400/28 dark:text-red-300',
+    dot: 'bg-red-500 dark:bg-red-400',
+    pill: 'bg-red-500/16 text-red-700 dark:bg-red-500/22 dark:text-red-300'
+  }
 }
 
 export default function MountItem({
   mount,
   status,
+  isMenuOpen,
+  onToggleMenu,
+  onCloseMenu,
   onMount,
   onUnmount,
   onRetry,
   onEdit,
   onOpenInFinder,
+  onCopyPath,
   onDelete
 }: MountItemProps) {
   const { t } = useI18n()
   const [isOperating, setIsOperating] = useState(false)
-  const [showMoreMenu, setShowMoreMenu] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const menuContainerRef = useRef<HTMLDivElement | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
   const currentStatus = status?.status || 'disconnected'
   const primaryAction = getPrimaryMountAction(currentStatus)
-  const detailParts = getMountDetailParts(mount, {
-    autoMount: t.form.autoMount,
-    autoRetry: t.form.autoRetry,
-    sharePrefix: t.form.sharePrefix,
-    localMountPrefix: t.form.localMountPrefix
-  })
-  const statusTone = currentStatus === 'mounted'
-    ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300'
-    : currentStatus === 'error'
-      ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
-      : currentStatus === 'pending'
-        ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-950 dark:text-yellow-300'
-        : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+  const visual = statusVisuals[currentStatus]
 
-  const handleMount = async () => {
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isMenuOpen) return undefined
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target as Node)) {
+        onCloseMenu()
+      }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        onCloseMenu()
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isMenuOpen, onCloseMenu])
+
+  const runOperation = async (operation: () => Promise<void>) => {
     setIsOperating(true)
     try {
-      await onMount(mount.id)
+      await operation()
     } finally {
       setIsOperating(false)
     }
   }
 
-  const handleUnmount = async () => {
-    setIsOperating(true)
-    try {
-      await onUnmount(mount.id)
-    } finally {
-      setIsOperating(false)
+  const handleCopyPath = async () => {
+    onCloseMenu()
+    await onCopyPath(mount.mountPath)
+    setCopied(true)
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
     }
-  }
-
-  const handleRetry = async () => {
-    setIsOperating(true)
-    try {
-      await onRetry(mount.id)
-    } finally {
-      setIsOperating(false)
-    }
-  }
-
-  const handleOpenInFinder = async () => {
-    setIsOperating(true)
-    try {
-      await onOpenInFinder(mount)
-    } finally {
-      setIsOperating(false)
-    }
-  }
-
-  const handleDelete = async () => {
-    setShowMoreMenu(false)
-    await onDelete(mount)
-  }
-
-  const handleEdit = () => {
-    setShowMoreMenu(false)
-    onEdit(mount)
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false)
+      copyTimerRef.current = null
+    }, 1500)
   }
 
   const renderPrimaryAction = () => {
@@ -101,14 +137,12 @@ export default function MountItem({
       return (
         <button
           type="button"
-          onClick={handleOpenInFinder}
+          onClick={() => void runOperation(() => onOpenInFinder(mount))}
           disabled={isOperating}
-          className="px-3 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-md transition-colors disabled:opacity-50 flex items-center gap-1.5"
+          className="glass-btn-primary rounded-full px-3.5 py-1.5 text-[12.5px] font-medium disabled:opacity-50 inline-flex items-center gap-1.5"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-          </svg>
-          {isOperating ? '...' : t.actions.openInFinder}
+          <FolderIcon size={14} />
+          <span>{isOperating ? '...' : t.actions.openInFinder}</span>
         </button>
       )
     }
@@ -117,14 +151,12 @@ export default function MountItem({
       return (
         <button
           type="button"
-          onClick={handleRetry}
+          onClick={() => void runOperation(() => onRetry(mount.id))}
           disabled={isOperating}
-          className="px-3 py-1.5 text-sm bg-orange-100 hover:bg-orange-200 text-orange-700 rounded-md transition-colors disabled:opacity-50 dark:bg-orange-950 dark:text-orange-300 dark:hover:bg-orange-900 flex items-center gap-1.5"
+          className="rounded-full px-3.5 py-1.5 text-[12.5px] font-medium bg-amber-500/18 hover:bg-amber-500/26 text-amber-800 border border-amber-500/30 transition-all active:scale-[0.97] disabled:opacity-50 dark:bg-amber-400/20 dark:hover:bg-amber-400/28 dark:text-amber-200 inline-flex items-center gap-1.5"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.001 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          {isOperating ? '...' : t.actions.retry}
+          <RefreshIcon size={14} />
+          <span>{isOperating ? '...' : t.actions.retry}</span>
         </button>
       )
     }
@@ -132,108 +164,183 @@ export default function MountItem({
     return (
       <button
         type="button"
-        onClick={handleMount}
+        onClick={() => void runOperation(() => onMount(mount.id))}
         disabled={isOperating || currentStatus === 'pending'}
-        className="px-3 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-md transition-colors disabled:opacity-50 flex items-center gap-1.5"
+        className="glass-btn-primary rounded-full px-3.5 py-1.5 text-[12.5px] font-medium disabled:opacity-50 inline-flex items-center gap-1.5"
       >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-        </svg>
-        {isOperating ? '...' : t.actions.mount}
+        <BoltIcon size={14} />
+        <span>{isOperating ? '...' : t.actions.mount}</span>
       </button>
     )
   }
 
   return (
-    <div className="bg-white rounded-md border border-gray-200 px-3 py-2.5 hover:border-gray-300 transition-colors dark:bg-gray-900 dark:border-gray-800 dark:hover:border-gray-700 relative">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${statusColors[currentStatus]}`} />
-            <h3 className="font-medium text-sm text-gray-900 truncate dark:text-gray-50">{mount.name}</h3>
-            <span className={`text-xs px-1.5 py-0.5 rounded ${statusTone}`}>
-              {t.status[currentStatus]}
-            </span>
+    <article className={`glass-card rounded-[18px] p-3.5 relative ${isMenuOpen ? 'z-30' : 'z-0'}`}>
+      {/* Upper header row */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className={`relative w-11 h-11 rounded-[13px] border shrink-0 flex items-center justify-center shadow-inner ${visual.tile}`}>
+            <DriveIcon size={21} />
+            <span
+              className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ring-2 ring-white/95 dark:ring-[#24242a] ${visual.dot}`}
+            />
           </div>
 
-          <div className="mt-1 text-xs text-gray-500 flex flex-wrap gap-x-2 gap-y-1 dark:text-gray-400">
-            {detailParts.map(part => (
-              <span key={part} className="min-w-0 truncate max-w-full">
-                {part}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <h3 className="font-semibold text-[15px] leading-snug tracking-[-0.015em] ink-primary truncate">
+                {mount.name}
+              </h3>
+              <span className={`shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full ${visual.pill}`}>
+                {t.status[currentStatus]}
               </span>
-            ))}
-          </div>
-
-          {status?.errorMessage && (
-            <div className="mt-1 text-xs text-red-600 truncate dark:text-red-300">
-              {formatErrorSummary(status.errorMessage)}
             </div>
-          )}
+            <div className="mt-0.5 text-[12px] ink-secondary truncate">
+              {mount.server} · {mount.username}
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {renderPrimaryAction()}
 
           {currentStatus === 'mounted' && (
             <button
               type="button"
-              onClick={handleUnmount}
+              onClick={() => void runOperation(() => onUnmount(mount.id))}
               disabled={isOperating}
-              className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md transition-colors disabled:opacity-50 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 flex items-center gap-1.5"
+              className="glass-btn-secondary w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-50"
               title={t.actions.unmount}
               aria-label={t.actions.unmount}
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              {t.actions.unmount}
+              <EjectIcon size={14} />
             </button>
           )}
 
-          {/* More menu button */}
-          <div className="relative">
+          <div ref={menuContainerRef} className="relative">
             <button
               type="button"
-              onClick={() => setShowMoreMenu(!showMoreMenu)}
-              className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors dark:text-gray-400 dark:hover:text-gray-100 dark:hover:bg-gray-800"
+              onClick={onToggleMenu}
+              aria-expanded={isMenuOpen}
+              aria-haspopup="menu"
+              className="glass-btn-secondary w-8 h-8 rounded-full flex items-center justify-center ink-secondary"
               title={t.actions.more}
               aria-label={t.actions.more}
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-              </svg>
+              <MoreIcon size={15} />
             </button>
 
-            {/* More menu dropdown */}
-            {showMoreMenu && (
-              <div className="absolute right-0 mt-1 w-40 bg-white rounded-md shadow-lg border border-gray-200 z-10 dark:bg-gray-900 dark:border-gray-800">
-                <div className="py-1">
-                  <button
-                    type="button"
-                    onClick={handleEdit}
-                    className="w-full px-4 py-2 text-sm text-left text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800 flex items-center gap-2"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                    </svg>
-                    {t.edit}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDelete}
-                    className="w-full px-4 py-2 text-sm text-left text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950 flex items-center gap-2"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                    {t.delete}
-                  </button>
-                </div>
+            {isMenuOpen && (
+              <div
+                role="menu"
+                className="glass-sheet animate-glass-pop absolute right-0 mt-2 w-44 rounded-2xl p-1.5 z-40"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onCloseMenu()
+                    onEdit(mount)
+                  }}
+                  className="w-full px-3 py-2 text-[13px] text-left rounded-xl ink-primary hover:bg-black/[0.06] dark:hover:bg-white/10 flex items-center gap-2 transition-colors"
+                >
+                  <EditIcon size={14} className="opacity-75" />
+                  <span>{t.edit}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleCopyPath()}
+                  className="w-full px-3 py-2 text-[13px] text-left rounded-xl ink-primary hover:bg-black/[0.06] dark:hover:bg-white/10 flex items-center gap-2 transition-colors"
+                >
+                  <CopyIcon size={14} className="opacity-75" />
+                  <span>{t.actions.copyPath}</span>
+                </button>
+                <div className="my-1 border-t glass-divider" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onCloseMenu()
+                    onDelete(mount)
+                  }}
+                  className="w-full px-3 py-2 text-[13px] text-left rounded-xl text-red-600 hover:bg-red-500/12 dark:text-red-400 dark:hover:bg-red-500/18 flex items-center gap-2 transition-colors"
+                >
+                  <TrashIcon size={14} />
+                  <span>{t.delete}</span>
+                </button>
               </div>
             )}
           </div>
         </div>
       </div>
-    </div>
+
+      {/* Lower inset metadata bar */}
+      <div className="mt-3 glass-subsurface rounded-[12px] px-3 py-2 flex items-center justify-between gap-2.5 flex-wrap">
+        <div className="flex items-center flex-wrap gap-x-3.5 gap-y-1 min-w-0 text-[12px] ink-secondary">
+          <span
+            className="inline-flex items-center gap-1.5 min-w-0 max-w-full"
+            title={`smb://${mount.server}/${mount.shareName}`}
+          >
+            <GlobeIcon size={13} className="ink-tertiary shrink-0" />
+            <span className="font-mono text-[11.5px] truncate">
+              {mount.server}/{mount.shareName}
+            </span>
+          </span>
+
+          <span
+            className="inline-flex items-center gap-1.5 min-w-0 max-w-full"
+            title={mount.mountPath}
+          >
+            <FolderIcon size={13} className="ink-tertiary shrink-0" />
+            <span className="font-mono text-[11.5px] truncate">
+              {truncatePath(mount.mountPath)}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleCopyPath()}
+              title={copied ? t.actions.pathCopied : t.actions.copyPath}
+              aria-label={t.actions.copyPath}
+              className="p-0.5 rounded-md ink-tertiary hover:ink-primary hover:bg-black/[0.06] dark:hover:bg-white/10 transition-colors"
+            >
+              {copied ? <CheckIcon size={13} className="text-emerald-500" /> : <CopyIcon size={13} />}
+            </button>
+          </span>
+        </div>
+
+        {(mount.autoMount || mount.autoRetry || !mount.hasPassword) && (
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+            {mount.autoMount && (
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/[0.055] ink-secondary dark:bg-white/[0.08]">
+                {t.form.autoMount}
+              </span>
+            )}
+            {mount.autoRetry && (
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/12 text-blue-700 dark:bg-blue-400/16 dark:text-blue-300">
+                {t.form.autoRetry}
+              </span>
+            )}
+            {!mount.hasPassword && (
+              <button
+                type="button"
+                onClick={() => onEdit(mount)}
+                title={t.actions.missingPasswordHint}
+                className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/16 text-amber-800 hover:bg-amber-500/24 transition-colors dark:bg-amber-400/18 dark:text-amber-200"
+              >
+                {t.actions.missingPasswordBadge}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {status?.errorMessage && (
+        <div className="mt-2 px-0.5 text-[12px] text-red-600 truncate dark:text-red-300">
+          {formatErrorSummary(status.errorMessage)}
+        </div>
+      )}
+
+      {status?.status === 'error' && <MountErrorDetails status={status} />}
+    </article>
   )
 }

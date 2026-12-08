@@ -14,9 +14,13 @@ function normalizeIdentityPart(value: string): string {
   return value.trim().toLowerCase()
 }
 
+function normalizeServerIdentity(value: string): string {
+  return normalizeIdentityPart(value).replace(/\.+$/, '')
+}
+
 export function getMountIdentityKey(mount: MountIdentity): string {
   return [
-    normalizeIdentityPart(mount.server),
+    normalizeServerIdentity(mount.server),
     normalizeIdentityPart(mount.shareName),
     normalizeIdentityPart(mount.username)
   ].join('/')

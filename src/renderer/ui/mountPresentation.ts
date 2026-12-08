@@ -1,3 +1,5 @@
+import type { MountErrorCategory } from '../../types'
+
 export type MountDisplayStatus = 'mounted' | 'disconnected' | 'error' | 'pending'
 
 export interface MountSummaryInput {
@@ -96,10 +98,47 @@ export function truncatePath(path: string): string {
  */
 export function formatErrorSummary(errorMessage: string): string {
   if (!errorMessage) return ""
-  const firstLine = errorMessage.split("\n")[0].trim()
+  const firstLine = redactMountErrorDetails(errorMessage).split("\n")[0].trim()
   const firstSentence = firstLine.match(/^[^.!?]+[.!?]?/)?.[0] || firstLine
   if (firstSentence.length <= 120) return firstSentence.trim()
   return `${firstSentence.slice(0, 117).trim()}...`
+}
+
+export interface MountErrorGuidanceLabels {
+  category: Record<MountErrorCategory, string>
+  recommendation: Record<MountErrorCategory, string>
+}
+
+export interface MountErrorGuidance {
+  category: MountErrorCategory
+  categoryLabel: string
+  recommendation: string
+}
+
+/**
+ * Returns the user-facing category and next step for a mount failure.
+ */
+export function getMountErrorGuidance(
+  category: MountErrorCategory | undefined,
+  labels: MountErrorGuidanceLabels
+): MountErrorGuidance {
+  const resolvedCategory = category ?? 'unknown'
+  return {
+    category: resolvedCategory,
+    categoryLabel: labels.category[resolvedCategory],
+    recommendation: labels.recommendation[resolvedCategory]
+  }
+}
+
+/**
+ * Removes credential-like values before an error is shown in the renderer.
+ */
+export function redactMountErrorDetails(errorMessage: string): string {
+  return errorMessage
+    .replace(/(\/\/[^/\s:@%]+(?:[:%]))([^@/\s]+)(@)/g, '$1[REDACTED]$3')
+    .replace(/(-U\s+[^\s%]+%)([^\s]+)/gi, '$1[REDACTED]')
+    .replace(/(["']?(?:password|passwd|passphrase|token|secret|credential)["']?\s*:\s*["'])([^"']*)(["'])/gi, '$1[REDACTED]$3')
+    .replace(/(\b(?:password|passwd|passphrase|token|secret|credential)\b\s*(?:=|:)\s*)([^\s,;}\]]+)/gi, '$1[REDACTED]')
 }
 
 /**
@@ -157,4 +196,76 @@ export function getMountDetailParts(
   }
 
   return parts
+}
+
+export type ShareNavigationView =
+  | { kind: 'all' }
+  | { kind: 'mounted' }
+  | { kind: 'attention' }
+  | { kind: 'server'; serverKey: string; label: string }
+  | { kind: 'settings' }
+
+export interface ServerGroupSummary {
+  serverKey: string
+  label: string
+  total: number
+  mounted: number
+  errors: number
+}
+
+export function normalizeServerGroupKey(server: string): string {
+  return server.trim().toLowerCase().replace(/\.+$/, '')
+}
+
+export function getServerGroups(
+  mounts: MountSummaryInput[],
+  statuses: MountStatusInput[]
+): ServerGroupSummary[] {
+  const statusById = new Map(statuses.map(status => [status.configId, status.status]))
+  const groups = new Map<string, ServerGroupSummary>()
+
+  for (const mount of mounts) {
+    const serverKey = normalizeServerGroupKey(mount.server)
+    const status = statusById.get(mount.id) || 'disconnected'
+    const existing = groups.get(serverKey)
+
+    if (!existing) {
+      groups.set(serverKey, {
+        serverKey,
+        label: mount.server.trim().replace(/\.+$/, ''),
+        total: 1,
+        mounted: status === 'mounted' ? 1 : 0,
+        errors: status === 'error' ? 1 : 0
+      })
+    } else {
+      existing.total += 1
+      if (status === 'mounted') existing.mounted += 1
+      if (status === 'error') existing.errors += 1
+    }
+  }
+
+  return Array.from(groups.values())
+}
+
+export function filterMountsByView<T extends MountSummaryInput>(
+  mounts: T[],
+  statuses: Map<string, { status: MountDisplayStatus }>,
+  view: ShareNavigationView
+): T[] {
+  if (view.kind === 'all' || view.kind === 'settings') {
+    return mounts
+  }
+
+  if (view.kind === 'mounted') {
+    return mounts.filter(mount => statuses.get(mount.id)?.status === 'mounted')
+  }
+
+  if (view.kind === 'attention') {
+    return mounts.filter(mount => {
+      const current = statuses.get(mount.id)?.status ?? 'disconnected'
+      return current === 'error' || current === 'disconnected'
+    })
+  }
+
+  return mounts.filter(mount => normalizeServerGroupKey(mount.server) === view.serverKey)
 }

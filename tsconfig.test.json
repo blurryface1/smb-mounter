@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "commonjs",
+    "rootDir": "src",
+    "outDir": "out-test",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "src/types/**/*.ts",
+    "src/core/**/*.ts",
+    "src/main/autoLauncher.ts",
+    "src/main/dockVisibility.ts",
+    "src/main/ipc.ts",
+    "src/main/tray.ts",
+    "src/renderer/ui/**/*.ts",
+    "src/renderer/i18n/locales.ts"
+  ]
+}
