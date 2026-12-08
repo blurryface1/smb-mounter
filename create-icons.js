@@ -345,7 +345,7 @@ function generateIcons(options = {}) {
   writeFileSync(join(assetsDir, 'trayConnected.png'), drawTrayTemplateIcon(32, 'connected'))
   writeFileSync(join(assetsDir, 'trayDisconnected.png'), drawTrayTemplateIcon(32, 'disconnected'))
   writeFileSync(join(assetsDir, 'trayError.png'), drawTrayTemplateIcon(32, 'error'))
-  writeFileSync(join(rendererAssetsDir, 'windowIcon.png'), drawTrayIcon(64, 'connected'))
+  writeFileSync(join(rendererAssetsDir, 'windowIcon.png'), drawDockIcon(128))
 
   for (const [filename, size] of iconSizes) {
     writeFileSync(join(iconsetDir, filename), drawDockIcon(size))

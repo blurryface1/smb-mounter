@@ -126,6 +126,7 @@ test('generateIcons writes tray PNGs, iconset PNGs, and icon.icns', () => {
       'assets/trayConnected.png',
       'assets/trayDisconnected.png',
       'assets/trayError.png',
+      'src/renderer/assets/windowIcon.png',
       'build/icon.iconset/icon_16x16.png',
       'build/icon.iconset/icon_512x512@2x.png'
     ]) {
@@ -133,6 +134,12 @@ test('generateIcons writes tray PNGs, iconset PNGs, and icon.icns', () => {
       assert.equal(existsSync(path), true, `${file} should exist`)
       assert.equal(readPngInfo(readFileSync(path)).colorType, 6)
     }
+
+    assert.equal(
+      readFileSync(join(dir, 'src/renderer/assets/windowIcon.png')).equals(drawDockIcon(128)),
+      true,
+      'windowIcon.png should match the 128px app dock icon'
+    )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

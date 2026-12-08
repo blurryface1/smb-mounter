@@ -43,7 +43,7 @@ export default function MountList({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <div className="w-7 h-7 rounded-full border-2 border-blue-500/25 border-t-blue-500 animate-spin" />
+        <div className="w-7 h-7 rounded-full border-2 border-neutral-400/25 border-t-neutral-700 dark:border-white/20 dark:border-t-white animate-spin" />
       </div>
     )
   }
@@ -51,7 +51,7 @@ export default function MountList({
   if (totalMountCount === 0) {
     return (
       <div className="glass-card rounded-[22px] text-center py-14 px-8 mt-2">
-        <div className="mx-auto w-14 h-14 rounded-[16px] bg-gradient-to-b from-blue-500/20 to-blue-600/10 border border-blue-500/25 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-inner">
+        <div className="mx-auto w-14 h-14 rounded-[16px] bg-black/[0.06] border border-black/10 flex items-center justify-center ink-primary dark:bg-white/10 dark:border-white/15 shadow-inner">
           <DriveIcon size={26} />
         </div>
         <h3 className="mt-4 text-[16px] font-semibold tracking-[-0.015em] ink-primary">

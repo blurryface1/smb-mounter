@@ -61,9 +61,9 @@ export default function Sidebar({
           <span
             className={`shrink-0 min-w-[20px] px-1.5 py-0.5 text-center rounded-full text-[11px] font-semibold leading-none ${
               badge.tone === 'error'
-                ? 'bg-red-500/18 text-red-600 dark:bg-red-500/24 dark:text-red-300'
+                ? 'bg-red-500/15 text-red-600 dark:bg-red-500/25 dark:text-red-300'
                 : active
-                  ? 'bg-blue-500/15 text-blue-700 dark:bg-blue-400/20 dark:text-blue-200'
+                  ? 'bg-black/10 text-neutral-900 dark:bg-white/15 dark:text-neutral-100'
                   : 'bg-black/[0.06] ink-tertiary dark:bg-white/[0.08]'
             }`}
           >
@@ -81,9 +81,12 @@ export default function Sidebar({
         <div className="app-drag-region h-[40px] shrink-0" />
 
         <div className="app-drag-region px-3.5 pb-3 flex items-center gap-2.5 shrink-0">
-          <div className="w-7 h-7 rounded-[9px] glass-pill flex items-center justify-center shrink-0 overflow-hidden">
-            <img src={windowIcon} alt="" className="w-5 h-5" draggable={false} />
-          </div>
+          <img
+            src={windowIcon}
+            alt=""
+            className="w-8 h-8 shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.22)]"
+            draggable={false}
+          />
           <span className="text-[14px] font-semibold tracking-[-0.015em] ink-primary truncate">
             {t.appName}
           </span>

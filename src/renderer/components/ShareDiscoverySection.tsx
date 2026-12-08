@@ -92,15 +92,15 @@ export default function ShareDiscoverySection({
                   onClick={() => onServerChange(target)}
                   className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all ${
                     active
-                      ? 'bg-blue-500/14 border-blue-500/40 text-blue-700 shadow-sm dark:bg-blue-400/18 dark:border-blue-400/45 dark:text-blue-200'
-                      : 'bg-white/55 border-black/[0.07] hover:bg-white/80 text-gray-800 dark:bg-white/[0.05] dark:border-white/10 dark:hover:bg-white/10 dark:text-gray-100'
+                      ? 'bg-black/[0.08] border-black/25 text-neutral-900 shadow-sm dark:bg-white/15 dark:border-white/30 dark:text-white'
+                      : 'bg-white/55 border-black/[0.07] hover:bg-white/80 text-neutral-800 dark:bg-white/[0.05] dark:border-white/10 dark:hover:bg-white/10 dark:text-neutral-100'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center ${
                       active
-                        ? 'bg-blue-500 text-white'
-                        : 'bg-black/[0.06] text-gray-500 dark:bg-white/10 dark:text-gray-300'
+                        ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                        : 'bg-black/[0.06] text-neutral-500 dark:bg-white/10 dark:text-neutral-300'
                     }`}>
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2" />
@@ -114,7 +114,7 @@ export default function ShareDiscoverySection({
                     </div>
                   </div>
                   {active && (
-                    <svg className="w-4 h-4 shrink-0 text-blue-500 dark:text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-4 h-4 shrink-0 ink-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                     </svg>
                   )}
@@ -182,7 +182,7 @@ export default function ShareDiscoverySection({
               type="checkbox"
               checked={includeHidden}
               onChange={(event) => onIncludeHiddenChange(event.target.checked)}
-              className="rounded border-gray-300 text-blue-500 focus:ring-blue-500"
+              className="rounded border-neutral-400 accent-neutral-900 dark:accent-neutral-100"
             />
             {t.form.showHiddenShares}
           </label>
@@ -221,17 +221,17 @@ export default function ShareDiscoverySection({
                   disabled={option.alreadySaved}
                   className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left text-[13px] transition-colors disabled:opacity-45 ${
                     isSelected
-                      ? 'bg-blue-500/14 text-blue-700 dark:bg-blue-400/18 dark:text-blue-200'
+                      ? 'bg-black/[0.08] text-neutral-900 dark:bg-white/15 dark:text-white'
                       : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                   }`}
                 >
                   <span className="font-medium truncate">{share.shareName}</span>
                   {option.alreadySaved ? (
-                    <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-black/[0.05] text-gray-500 dark:bg-white/10 dark:text-gray-400">
+                    <span className="shrink-0 text-[11px] px-2 py-0.5 rounded-full bg-black/[0.05] text-neutral-500 dark:bg-white/10 dark:text-neutral-400">
                       {t.form.alreadySaved}
                     </span>
                   ) : isSelected ? (
-                    <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-300">
+                    <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium ink-primary">
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                       </svg>

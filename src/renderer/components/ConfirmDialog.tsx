@@ -75,7 +75,7 @@ export default function ConfirmDialog({
                 checked={checked}
                 disabled={busy}
                 onChange={(event) => setChecked(event.target.checked)}
-                className="rounded border-gray-300 text-blue-500 focus:ring-blue-500"
+                className="rounded border-neutral-400 accent-neutral-900 dark:accent-neutral-100"
               />
               <span>{checkboxLabel}</span>
             </label>

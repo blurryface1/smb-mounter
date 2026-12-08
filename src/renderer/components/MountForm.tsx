@@ -537,7 +537,7 @@ export default function MountForm({ mount, mounts, onSave, onCancel }: MountForm
                   name="autoMount"
                   checked={formData.autoMount}
                   onChange={handleChange}
-                  className="rounded border-gray-300 text-blue-500 focus:ring-blue-500"
+                  className="rounded border-neutral-400 accent-neutral-900 dark:accent-neutral-100"
                 />
                 <span>{t.form.autoMount}</span>
               </label>
@@ -548,7 +548,7 @@ export default function MountForm({ mount, mounts, onSave, onCancel }: MountForm
                   name="autoRetry"
                   checked={formData.autoRetry}
                   onChange={handleChange}
-                  className="rounded border-gray-300 text-blue-500 focus:ring-blue-500"
+                  className="rounded border-neutral-400 accent-neutral-900 dark:accent-neutral-100"
                 />
                 <span>{t.form.autoRetry}</span>
               </label>

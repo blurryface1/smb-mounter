@@ -165,7 +165,7 @@ export default function ImportMountsModal({ existingMounts, onImport, onClose }:
 
           {loading ? (
             <div className="flex items-center justify-center py-10">
-              <div className="w-7 h-7 rounded-full border-2 border-blue-500/25 border-t-blue-500 animate-spin" />
+              <div className="w-7 h-7 rounded-full border-2 border-neutral-400/25 border-t-neutral-700 dark:border-white/20 dark:border-t-white animate-spin" />
             </div>
           ) : detectError ? (
             <div className="text-center py-8 space-y-3">
@@ -194,7 +194,7 @@ export default function ImportMountsModal({ existingMounts, onImport, onClose }:
                       type="button"
                       onClick={() => setSelected(new Set(selectableIndices))}
                       disabled={importing}
-                      className="text-[12px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      className="text-[12px] font-medium ink-primary hover:underline"
                     >
                       {t.import.selectAll}
                     </button>
@@ -203,7 +203,7 @@ export default function ImportMountsModal({ existingMounts, onImport, onClose }:
                       type="button"
                       onClick={() => setSelected(new Set())}
                       disabled={importing}
-                      className="text-[12px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      className="text-[12px] font-medium ink-primary hover:underline"
                     >
                       {t.import.deselectAll}
                     </button>
@@ -223,7 +223,7 @@ export default function ImportMountsModal({ existingMounts, onImport, onClose }:
                         added
                           ? 'opacity-50'
                           : isChecked
-                            ? 'bg-blue-500/10 cursor-pointer dark:bg-blue-400/14'
+                            ? 'bg-black/[0.06] cursor-pointer dark:bg-white/10'
                             : 'hover:bg-black/[0.03] cursor-pointer dark:hover:bg-white/[0.05]'
                       }`}
                     >
@@ -233,7 +233,7 @@ export default function ImportMountsModal({ existingMounts, onImport, onClose }:
                         disabled={added || importing}
                         onClick={(event) => event.stopPropagation()}
                         onChange={() => toggleSelect(i)}
-                        className="mt-1 rounded border-gray-300 text-blue-500 focus:ring-blue-500"
+                        className="mt-1 rounded border-neutral-400 accent-neutral-900 dark:accent-neutral-100"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">

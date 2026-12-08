@@ -13,7 +13,7 @@ interface ToastBannerProps {
 const dotStyles: Record<ToastMessage['tone'], string> = {
   success: 'bg-emerald-500 text-white',
   error: 'bg-red-500 text-white',
-  info: 'bg-blue-500 text-white'
+  info: 'bg-neutral-800 text-white dark:bg-neutral-100 dark:text-neutral-900'
 }
 
 export default function ToastBanner({ toast, closeLabel, onDismiss }: ToastBannerProps) {

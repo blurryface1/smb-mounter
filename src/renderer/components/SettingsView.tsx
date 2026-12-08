@@ -32,26 +32,26 @@ function AppleToggle({ checked, onChange, label }: AppleToggleProps) {
         onChange={(event) => onChange(event.target.checked)}
         className="sr-only peer"
       />
-      <div className="w-[42px] h-[25px] rounded-full bg-black/15 dark:bg-white/18 transition-colors peer-checked:bg-[#34c759] dark:peer-checked:bg-[#30d158] peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[21px] after:h-[21px] after:rounded-full after:bg-white after:shadow-[0_2px_6px_rgba(0,0,0,0.22)] after:transition-transform peer-checked:after:translate-x-[17px]" />
+      <div className="w-[42px] h-[25px] rounded-full bg-black/15 dark:bg-white/20 transition-colors peer-checked:bg-neutral-800 dark:peer-checked:bg-neutral-100 peer-focus-visible:ring-2 peer-focus-visible:ring-neutral-400 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[21px] after:h-[21px] after:rounded-full after:bg-white dark:peer-checked:after:bg-neutral-900 after:shadow-[0_2px_6px_rgba(0,0,0,0.22)] after:transition-transform peer-checked:after:translate-x-[17px]" />
     </label>
   )
 }
 
 function ThemePreviewThumb({ mode }: { mode: 'system' | 'light' | 'dark' }) {
   const renderMiniWindow = (dark: boolean) => (
-    <div className={`w-full h-full flex p-1.5 gap-1 ${dark ? 'bg-[#1a1a1f]' : 'bg-[#eef0f5]'}`}>
-      <div className={`w-5 rounded-[4px] p-1 space-y-1 ${dark ? 'bg-[#2c2c34]' : 'bg-white/90'}`}>
+    <div className={`w-full h-full flex p-1.5 gap-1 ${dark ? 'bg-[#181818]' : 'bg-[#efefef]'}`}>
+      <div className={`w-5 rounded-[4px] p-1 space-y-1 ${dark ? 'bg-[#262626]' : 'bg-white/95'}`}>
         <div className="flex gap-0.5">
           <span className="w-1 h-1 rounded-full bg-[#ff5f57]" />
           <span className="w-1 h-1 rounded-full bg-[#febc2e]" />
           <span className="w-1 h-1 rounded-full bg-[#28c840]" />
         </div>
-        <div className={`h-1 rounded-full ${dark ? 'bg-blue-400/70' : 'bg-blue-500/70'}`} />
+        <div className={`h-1 rounded-full ${dark ? 'bg-white/60' : 'bg-neutral-700/70'}`} />
         <div className={`h-1 rounded-full ${dark ? 'bg-white/15' : 'bg-black/10'}`} />
       </div>
       <div className="flex-1 space-y-1 pt-0.5">
-        <div className={`h-2.5 rounded-[4px] ${dark ? 'bg-[#2a2a32]' : 'bg-white'}`} />
-        <div className={`h-4 rounded-[4px] ${dark ? 'bg-[#2a2a32]' : 'bg-white'}`} />
+        <div className={`h-2.5 rounded-[4px] ${dark ? 'bg-[#2c2c2c]' : 'bg-white'}`} />
+        <div className={`h-4 rounded-[4px] ${dark ? 'bg-[#2c2c2c]' : 'bg-white'}`} />
       </div>
     </div>
   )
@@ -212,14 +212,14 @@ const SettingsView = forwardRef<SettingsViewHandle, SettingsViewProps>(function 
                   onClick={() => void onUpdateSettings({ theme })}
                   className={`rounded-2xl p-2 border text-center transition-all ${
                     active
-                      ? 'border-blue-500 bg-blue-500/10 ring-2 ring-blue-500/20 dark:bg-blue-400/15'
+                      ? 'border-neutral-800/70 bg-black/[0.05] ring-2 ring-black/10 dark:border-white/55 dark:bg-white/10 dark:ring-white/15'
                       : 'border-black/[0.07] bg-black/[0.02] hover:bg-black/[0.04] dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]'
                   }`}
                 >
                   <ThemePreviewThumb mode={theme} />
                   <span
                     className={`mt-2 block text-[12px] font-medium ${
-                      active ? 'text-blue-600 dark:text-blue-300' : 'ink-secondary'
+                      active ? 'ink-primary' : 'ink-secondary'
                     }`}
                   >
                     {t.settingsPage.themeOptions[theme]}
@@ -258,8 +258,8 @@ const SettingsView = forwardRef<SettingsViewHandle, SettingsViewProps>(function 
       </section>
 
       {/* Startup & Notifications */}
-      <section className="glass-card rounded-[18px] divide-y glass-divider overflow-hidden">
-        <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+      <section className="glass-card rounded-[18px] p-4 space-y-3.5">
+        <div className="flex items-center justify-between gap-4">
           <span className="text-[13.5px] font-medium ink-primary">{t.settingsPage.launchAtLogin}</span>
           <AppleToggle
             label={t.settingsPage.launchAtLogin}
@@ -268,7 +268,7 @@ const SettingsView = forwardRef<SettingsViewHandle, SettingsViewProps>(function 
           />
         </div>
 
-        <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+        <div className="border-t glass-divider pt-3.5 flex items-center justify-between gap-4">
           <span className="text-[13.5px] font-medium ink-primary">{t.settingsPage.showNotifications}</span>
           <AppleToggle
             label={t.settingsPage.showNotifications}

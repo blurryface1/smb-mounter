@@ -32,7 +32,7 @@ export default function StatusStrip({
     <div className="glass-card rounded-[16px] px-3.5 py-2.5 mb-3.5 flex items-center justify-between gap-3 flex-wrap">
       <div className="flex items-center gap-3 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className={`shrink-0 ${errors > 0 ? 'text-red-500' : mounted === total ? 'text-emerald-500' : 'text-blue-500'}`}>
+          <span className={`shrink-0 ${errors > 0 ? 'text-red-500' : mounted === total ? 'text-emerald-500' : 'ink-secondary'}`}>
             {errors > 0 ? <AlertIcon size={16} /> : <CheckCircleIcon size={16} />}
           </span>
           <span className="text-[13px] font-semibold ink-primary whitespace-nowrap">
@@ -55,7 +55,7 @@ export default function StatusStrip({
           <button
             type="button"
             onClick={onInspectErrors}
-            className="rounded-full px-2.5 py-0.5 text-[11.5px] font-medium bg-red-500/14 text-red-700 hover:bg-red-500/22 transition-colors dark:bg-red-500/20 dark:text-red-300 dark:hover:bg-red-500/30"
+            className="rounded-full px-2.5 py-0.5 text-[11.5px] font-medium bg-red-500/15 text-red-700 hover:bg-red-500/25 transition-colors dark:bg-red-500/20 dark:text-red-300 dark:hover:bg-red-500/30"
           >
             {t.summary.errors.replace('{count}', String(errors))}
           </button>

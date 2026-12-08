@@ -3,8 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --apple-blue: #007aff;
-  --apple-blue-soft: rgba(0, 122, 255, 0.12);
+  --accent-solid: #1f1f1f;
+  --accent-solid-hover: #303030;
+  --accent-solid-ink: #ffffff;
+  --accent-ring: rgba(23, 23, 23, 0.24);
+  --accent-focus-border: rgba(23, 23, 23, 0.55);
   --apple-green: #28cd41;
   --apple-green-text: #1b8a31;
   --apple-amber: #ff9500;
@@ -12,85 +15,69 @@
   --apple-red: #ff3b30;
   --apple-red-text: #d70015;
 
-  --ink-primary: #1d1d1f;
-  --ink-secondary: #5a5a60;
-  --ink-tertiary: #6e6e73;
+  --ink-primary: #171717;
+  --ink-secondary: #4a4a4a;
+  --ink-tertiary: #636363;
 
-  /* L0: Daylight Crystal Stage */
-  --stage-bg: linear-gradient(
-    155deg,
-    rgba(246, 247, 251, 0.78) 0%,
-    rgba(239, 242, 248, 0.72) 55%,
-    rgba(246, 247, 252, 0.78) 100%
-  );
-  --stage-glow-a: rgba(0, 122, 255, 0.08);
-  --stage-glow-b: rgba(88, 172, 255, 0.07);
+  /* L0: Neutral Light Stage */
+  --stage-bg: rgba(244, 244, 244, 0.92);
 
-  /* L1: Floating Liquid Glass Sidebar */
-  --sidebar-bg: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(248, 249, 252, 0.62) 100%
-  );
-  --sidebar-border: rgba(0, 0, 0, 0.075);
-  --sidebar-rim: rgba(255, 255, 255, 0.96);
+  /* L1: Floating Neutral Glass Sidebar */
+  --sidebar-bg: rgba(252, 252, 252, 0.86);
+  --sidebar-border: rgba(0, 0, 0, 0.08);
+  --sidebar-rim: rgba(255, 255, 255, 0.95);
   --sidebar-shadow:
     0 2px 6px rgba(0, 0, 0, 0.04),
-    0 14px 32px -14px rgba(0, 0, 0, 0.12);
+    0 14px 32px -14px rgba(0, 0, 0, 0.11);
 
-  /* L2: Main Stage Cards & Strips (lightweight specular glass, zero scroll jank) */
-  --card-bg: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.86) 0%,
-    rgba(255, 255, 255, 0.74) 100%
-  );
-  --card-hover-bg: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(255, 255, 255, 0.84) 100%
-  );
-  --card-border: rgba(0, 0, 0, 0.07);
+  /* L2: Main Stage Cards & Strips */
+  --card-bg: rgba(255, 255, 255, 0.9);
+  --card-hover-bg: rgba(255, 255, 255, 0.97);
+  --card-border: rgba(0, 0, 0, 0.075);
   --card-rim: rgba(255, 255, 255, 0.98);
   --card-shadow:
     0 1px 2px rgba(0, 0, 0, 0.04),
-    0 8px 22px -12px rgba(0, 0, 0, 0.11);
+    0 8px 22px -12px rgba(0, 0, 0, 0.1);
   --card-hover-shadow:
     0 2px 6px rgba(0, 0, 0, 0.05),
-    0 14px 28px -12px rgba(0, 0, 0, 0.15);
+    0 14px 28px -12px rgba(0, 0, 0, 0.14);
 
   --subsurface-bg: rgba(0, 0, 0, 0.032);
-  --subsurface-border: rgba(0, 0, 0, 0.055);
-  --divider-color: rgba(0, 0, 0, 0.065);
+  --subsurface-border: rgba(0, 0, 0, 0.06);
+  --divider-color: rgba(0, 0, 0, 0.07);
 
   /* L3: Modal Sheets, Popovers & Controls */
-  --sheet-bg: rgba(251, 251, 253, 0.9);
+  --sheet-bg: rgba(252, 252, 252, 0.95);
   --sheet-border: rgba(0, 0, 0, 0.1);
   --sheet-rim: rgba(255, 255, 255, 0.98);
   --sheet-shadow:
     0 28px 64px -16px rgba(0, 0, 0, 0.22),
     0 4px 16px -4px rgba(0, 0, 0, 0.08);
 
-  --group-bg: rgba(255, 255, 255, 0.72);
-  --group-border: rgba(0, 0, 0, 0.07);
+  --group-bg: rgba(255, 255, 255, 0.78);
+  --group-border: rgba(0, 0, 0, 0.075);
 
-  --control-bg: rgba(255, 255, 255, 0.78);
-  --control-hover: rgba(255, 255, 255, 0.96);
-  --control-border: rgba(0, 0, 0, 0.09);
+  --control-bg: rgba(255, 255, 255, 0.84);
+  --control-hover: rgba(255, 255, 255, 0.98);
+  --control-border: rgba(0, 0, 0, 0.1);
 
   --nav-hover: rgba(0, 0, 0, 0.045);
-  --nav-active-bg: rgba(0, 122, 255, 0.13);
-  --nav-active-border: rgba(0, 122, 255, 0.22);
-  --nav-active-ink: #0066d6;
+  --nav-active-bg: rgba(0, 0, 0, 0.075);
+  --nav-active-border: rgba(0, 0, 0, 0.085);
+  --nav-active-ink: #171717;
 
-  --input-bg: rgba(255, 255, 255, 0.86);
-  --input-border: rgba(0, 0, 0, 0.13);
+  --input-bg: rgba(255, 255, 255, 0.92);
+  --input-border: rgba(0, 0, 0, 0.14);
   --segmented-bg: rgba(0, 0, 0, 0.06);
   --segmented-thumb: #ffffff;
 }
 
 .dark {
-  --apple-blue: #0a84ff;
-  --apple-blue-soft: rgba(10, 132, 255, 0.18);
+  --accent-solid: #ededed;
+  --accent-solid-hover: #ffffff;
+  --accent-solid-ink: #141414;
+  --accent-ring: rgba(255, 255, 255, 0.26);
+  --accent-focus-border: rgba(255, 255, 255, 0.52);
   --apple-green: #30d158;
   --apple-green-text: #4cd964;
   --apple-amber: #ff9f0a;
@@ -98,80 +85,61 @@
   --apple-red: #ff453a;
   --apple-red-text: #ff6961;
 
-  --ink-primary: #f5f5f7;
-  --ink-secondary: #b4b4bc;
-  --ink-tertiary: #8e8e96;
+  --ink-primary: #f2f2f2;
+  --ink-secondary: #b5b5b5;
+  --ink-tertiary: #949494;
 
-  /* L0: Pure Midnight Graphite Stage */
-  --stage-bg: linear-gradient(
-    155deg,
-    rgba(22, 22, 26, 0.82) 0%,
-    rgba(17, 17, 20, 0.8) 55%,
-    rgba(21, 21, 25, 0.84) 100%
-  );
-  --stage-glow-a: rgba(10, 132, 255, 0.11);
-  --stage-glow-b: rgba(120, 140, 175, 0.07);
+  /* L0: Neutral Charcoal Stage (strictly achromatic R=G=B) */
+  --stage-bg: rgba(24, 24, 24, 0.94);
 
-  /* L1: Floating Graphite Liquid Glass Sidebar */
-  --sidebar-bg: linear-gradient(
-    180deg,
-    rgba(40, 40, 46, 0.72) 0%,
-    rgba(30, 30, 35, 0.68) 100%
-  );
-  --sidebar-border: rgba(255, 255, 255, 0.1);
-  --sidebar-rim: rgba(255, 255, 255, 0.16);
+  /* L1: Floating Neutral Gray Sidebar */
+  --sidebar-bg: rgba(32, 32, 32, 0.9);
+  --sidebar-border: rgba(255, 255, 255, 0.085);
+  --sidebar-rim: rgba(255, 255, 255, 0.11);
   --sidebar-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.3),
-    0 18px 36px -14px rgba(0, 0, 0, 0.56);
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    0 18px 36px -14px rgba(0, 0, 0, 0.52);
 
   /* L2: Main Stage Cards & Strips */
-  --card-bg: linear-gradient(
-    180deg,
-    rgba(46, 46, 52, 0.74) 0%,
-    rgba(36, 36, 42, 0.7) 100%
-  );
-  --card-hover-bg: linear-gradient(
-    180deg,
-    rgba(54, 54, 62, 0.8) 0%,
-    rgba(42, 42, 49, 0.76) 100%
-  );
-  --card-border: rgba(255, 255, 255, 0.095);
-  --card-rim: rgba(255, 255, 255, 0.15);
+  --card-bg: rgba(39, 39, 39, 0.92);
+  --card-hover-bg: rgba(46, 46, 46, 0.96);
+  --card-border: rgba(255, 255, 255, 0.085);
+  --card-rim: rgba(255, 255, 255, 0.11);
   --card-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.32),
-    0 12px 28px -14px rgba(0, 0, 0, 0.52);
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 10px 24px -14px rgba(0, 0, 0, 0.48);
   --card-hover-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.36),
-    0 16px 34px -14px rgba(0, 0, 0, 0.62);
+    0 2px 8px rgba(0, 0, 0, 0.34),
+    0 14px 30px -14px rgba(0, 0, 0, 0.58);
 
-  --subsurface-bg: rgba(0, 0, 0, 0.24);
+  --subsurface-bg: rgba(20, 20, 20, 0.52);
   --subsurface-border: rgba(255, 255, 255, 0.065);
   --divider-color: rgba(255, 255, 255, 0.08);
 
   /* L3: Modal Sheets, Popovers & Controls */
-  --sheet-bg: rgba(34, 34, 40, 0.88);
-  --sheet-border: rgba(255, 255, 255, 0.14);
-  --sheet-rim: rgba(255, 255, 255, 0.2);
+  --sheet-bg: rgba(34, 34, 34, 0.95);
+  --sheet-border: rgba(255, 255, 255, 0.12);
+  --sheet-rim: rgba(255, 255, 255, 0.15);
   --sheet-shadow:
-    0 32px 72px -16px rgba(0, 0, 0, 0.78),
+    0 32px 72px -16px rgba(0, 0, 0, 0.76),
     0 6px 20px -4px rgba(0, 0, 0, 0.45);
 
-  --group-bg: rgba(255, 255, 255, 0.048);
-  --group-border: rgba(255, 255, 255, 0.085);
+  --group-bg: rgba(255, 255, 255, 0.045);
+  --group-border: rgba(255, 255, 255, 0.08);
 
-  --control-bg: rgba(255, 255, 255, 0.085);
-  --control-hover: rgba(255, 255, 255, 0.15);
-  --control-border: rgba(255, 255, 255, 0.12);
+  --control-bg: rgba(255, 255, 255, 0.08);
+  --control-hover: rgba(255, 255, 255, 0.14);
+  --control-border: rgba(255, 255, 255, 0.11);
 
-  --nav-hover: rgba(255, 255, 255, 0.06);
-  --nav-active-bg: rgba(10, 132, 255, 0.22);
-  --nav-active-border: rgba(10, 132, 255, 0.35);
-  --nav-active-ink: #64b2ff;
+  --nav-hover: rgba(255, 255, 255, 0.055);
+  --nav-active-bg: rgba(255, 255, 255, 0.11);
+  --nav-active-border: rgba(255, 255, 255, 0.14);
+  --nav-active-ink: #f5f5f5;
 
-  --input-bg: rgba(16, 16, 20, 0.62);
+  --input-bg: rgba(18, 18, 18, 0.78);
   --input-border: rgba(255, 255, 255, 0.13);
-  --segmented-bg: rgba(255, 255, 255, 0.075);
-  --segmented-thumb: rgba(255, 255, 255, 0.18);
+  --segmented-bg: rgba(255, 255, 255, 0.07);
+  --segmented-thumb: rgba(255, 255, 255, 0.16);
 }
 
 html,
@@ -215,38 +183,12 @@ code {
   overflow: hidden;
 }
 
-.apple-stage::before,
-.apple-stage::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  border-radius: 9999px;
-  filter: blur(76px);
-  z-index: 0;
-}
-
-.apple-stage::before {
-  width: 360px;
-  height: 240px;
-  top: -100px;
-  right: -80px;
-  background: radial-gradient(circle, var(--stage-glow-a) 0%, transparent 72%);
-}
-
-.apple-stage::after {
-  width: 320px;
-  height: 220px;
-  bottom: -100px;
-  left: 160px;
-  background: radial-gradient(circle, var(--stage-glow-b) 0%, transparent 72%);
-}
-
 .glass-sidebar {
   background: var(--sidebar-bg);
   border: 1px solid var(--sidebar-border);
   box-shadow: inset 0 1px 0 var(--sidebar-rim), var(--sidebar-shadow);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(105%);
+  -webkit-backdrop-filter: blur(24px) saturate(105%);
 }
 
 .glass-card {
@@ -270,8 +212,8 @@ code {
   background: var(--sheet-bg);
   border: 1px solid var(--sheet-border);
   box-shadow: inset 0 1px 0 var(--sheet-rim), var(--sheet-shadow);
-  backdrop-filter: blur(36px) saturate(190%);
-  -webkit-backdrop-filter: blur(36px) saturate(190%);
+  backdrop-filter: blur(28px) saturate(105%);
+  -webkit-backdrop-filter: blur(28px) saturate(105%);
 }
 
 .glass-group {
@@ -305,17 +247,17 @@ code {
 }
 
 .glass-btn-primary {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 48%), var(--apple-blue);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: var(--accent-solid);
+  color: var(--accent-solid-ink);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    0 6px 16px -6px rgba(0, 122, 255, 0.56);
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), filter 140ms ease, box-shadow 140ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 10px -4px rgba(0, 0, 0, 0.28);
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background 140ms ease, box-shadow 140ms ease;
 }
 
 .glass-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background: var(--accent-solid-hover);
 }
 
 .glass-btn-primary:active:not(:disabled) {
@@ -366,8 +308,8 @@ code {
 
 .glass-input:focus {
   outline: none;
-  border-color: var(--apple-blue);
-  box-shadow: 0 0 0 3.5px rgba(0, 122, 255, 0.22);
+  border-color: var(--accent-focus-border);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 .glass-segmented {
@@ -388,7 +330,7 @@ code {
 
 button:focus-visible,
 input:focus-visible {
-  outline: 2px solid var(--apple-blue);
+  outline: 2px solid var(--accent-focus-border);
   outline-offset: 2px;
 }
 
@@ -452,37 +394,37 @@ input:focus-visible {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(142, 142, 150, 0.34);
+  background: rgba(140, 140, 140, 0.34);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(142, 142, 150, 0.55);
+  background: rgba(140, 140, 140, 0.55);
 }
 
 @media (prefers-reduced-transparency: reduce) {
   :root {
-    --stage-bg: #f2f3f7;
-    --sidebar-bg: #ffffff;
+    --stage-bg: #f4f4f4;
+    --sidebar-bg: #fcfcfc;
     --card-bg: #ffffff;
-    --card-hover-bg: #fafbfd;
+    --card-hover-bg: #fafafa;
     --sheet-bg: #ffffff;
-    --group-bg: #f6f7fa;
-    --control-bg: #f0f2f6;
-    --control-hover: #e5e8ef;
+    --group-bg: #f6f6f6;
+    --control-bg: #efefef;
+    --control-hover: #e5e5e5;
     --input-bg: #ffffff;
   }
 
   .dark {
-    --stage-bg: #16161a;
-    --sidebar-bg: #202026;
-    --card-bg: #25252c;
-    --card-hover-bg: #2d2d36;
-    --sheet-bg: #222228;
-    --group-bg: #282830;
-    --control-bg: #30303a;
-    --control-hover: #3b3b47;
-    --input-bg: #18181d;
+    --stage-bg: #181818;
+    --sidebar-bg: #202020;
+    --card-bg: #272727;
+    --card-hover-bg: #2e2e2e;
+    --sheet-bg: #222222;
+    --group-bg: #262626;
+    --control-bg: #2f2f2f;
+    --control-hover: #3a3a3a;
+    --input-bg: #141414;
   }
 
   .glass-sidebar,
