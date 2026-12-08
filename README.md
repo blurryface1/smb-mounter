@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/trayConnected.png" width="64" alt="SMB Mounter" />
+  <img src="src/renderer/assets/windowIcon.png" width="84" alt="SMB Mounter" />
 </p>
 
 <h1 align="center">SMB Mounter</h1>
@@ -47,19 +47,25 @@ macOS can mount SMB shares natively, but managing multiple shares across differe
 
 ### Main Window
 
-Manage all your SMB shares from a single, compact window. See live mount status, open shares in Finder, and mount or unmount with one click.
+Manage all your SMB shares from a clean two-pane window with sidebar views, per-server grouping, batch mount/unmount controls, aligned network & local paths, and one-click Finder access.
 
-<img src="assets/screenshot-main.png" width="700" alt="SMB Mounter main window" />
+<img src="assets/screenshot-main.png" width="760" alt="SMB Mounter main window" />
 
 ### Add a Share
 
 Discover SMB servers on your local network, or enter server details manually. Save credentials securely and configure auto-mount / auto-retry.
 
-<img src="assets/screenshot-add.png" width="700" alt="Add SMB share modal" />
+<img src="assets/screenshot-add.png" width="760" alt="Add SMB share modal" />
+
+### Settings
+
+Configure appearance (system, light, or neutral dark mode), language, launch at login, notifications, default mount root, check interval, and diagnostic logging directly in the embedded settings view.
+
+<img src="assets/screenshot-settings.png" width="760" alt="SMB Mounter settings view" />
 
 ### Menu Bar Access
 
-SMB Mounter lives in your menu bar. Open settings, refresh all mounts, or quit from the tray menu.
+SMB Mounter lives in your menu bar. Open or mount individual shares, refresh all mounts, open the main window, or quit directly from the tray menu.
 
 <img src="assets/screenshot-tray.png" width="280" alt="SMB Mounter tray menu" />
 
